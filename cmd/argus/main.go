@@ -150,9 +150,10 @@ func main() {
 	qsvc := query.NewService(g, store, eng, ql)
 	sealer := notify.NewSealer(cfg.JWTSecret)
 	notifier := &notify.Router{
-		Webhook: &notify.Webhook{Sealer: sealer},
-		Email:   &notify.Email{Sealer: sealer},
-		SMS:     &notify.SMS{Sealer: sealer},
+		Webhook:  &notify.Webhook{Sealer: sealer},
+		Email:    &notify.Email{Sealer: sealer},
+		SMS:      &notify.SMS{Sealer: sealer},
+		SendGrid: &notify.SendGrid{Sealer: sealer},
 	}
 	rl := &ruler.Ruler{
 		DB: g, Notifier: notifier, Log: log,

@@ -890,7 +890,7 @@ export interface components {
              * @default webhook
              * @enum {string}
              */
-            type: "webhook" | "email" | "sms";
+            type: "webhook" | "email" | "sms" | "sendgrid";
             /** @description For type webhook */
             url?: string;
             /** @description For type email */
@@ -901,9 +901,9 @@ export interface components {
             username?: string;
             /** @description For type sms */
             account_sid?: string;
-            /** @description For type email or sms */
+            /** @description For type email */
             from?: string;
-            /** @description For type email or sms, the recipient addresses or phone numbers; required on create */
+            /** @description For type email, sms, or sendgrid, the recipient addresses or phone numbers; required on create */
             to?: string[];
             /** @description The one secret this channel type needs (webhook signing secret */
             secret?: string;
@@ -912,16 +912,16 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            type: "webhook" | "email" | "sms";
+            type: "webhook" | "email" | "sms" | "sendgrid";
             /** @description Present for type webhook */
             url_host?: string;
             /** @description Present for type email */
             smtp_host?: string;
             /** @description Present for type sms */
             account_sid?: string;
-            /** @description Present for type email or sms */
+            /** @description Present for type email */
             from?: string;
-            /** @description Present for type email or sms */
+            /** @description Present for type email, sms, or sendgrid */
             to?: string[];
             has_secret: boolean;
             /** Format: date-time */

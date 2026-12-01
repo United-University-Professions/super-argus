@@ -216,7 +216,7 @@ func (r *Ruler) dispatch(f func()) {
 }
 
 // Payload builds the notification payload for a rule and event state, shared
-// by every channel type (webhook, email, sms).
+// by every channel type (webhook, email, sms, sendgrid).
 func Payload(rule *models.AlertRule, status string, value float64, at time.Time) notify.Payload {
 	p := notify.Payload{
 		Status: status, RuleID: rule.ID, RuleName: rule.Name,
