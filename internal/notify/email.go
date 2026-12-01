@@ -124,11 +124,31 @@ func buildEmailMessage(from string, to []string, p Payload) []byte {
 	buf.WriteString("\r\n")
 	fmt.Fprintf(&buf, "Rule: %s\r\n", p.RuleName)
 	fmt.Fprintf(&buf, "Status: %s\r\n", p.Status)
-	fmt.Fprintf(&buf, "Severity: %s\r\n", p.Severity)
 	fmt.Fprintf(&buf, "Query: %s\r\n", p.Query)
 	fmt.Fprintf(&buf, "Comparator: %s\r\n", p.Comparator)
 	fmt.Fprintf(&buf, "Threshold: %v\r\n", p.Threshold)
 	fmt.Fprintf(&buf, "Value: %v\r\n", p.Value)
 	fmt.Fprintf(&buf, "At: %s\r\n", p.At.Format(time.RFC3339))
+	if p.Service != "" {
+		fmt.Fprintf(&buf, "Service: %s\r\n", p.Service)
+	}
+	if p.Level != "" {
+		fmt.Fprintf(&buf, "Level: %s\r\n", p.Level)
+	}
+	if p.Window != "" {
+		fmt.Fprintf(&buf, "Window: %s\r\n", p.Window)
+	}
+	if len(p.Logs) > 0 {
+		fmt.Fprintf(&buf, "\r\nLog lines (%d, oldest first):\r\n", len(p.Logs))
+		for _, l := range p.Logs {
+			fmt.Fprintf(&buf, "%s  %s\r\n", l.At.UTC().Format("15:04:05.000"), oneLine(l.Line))
+		}
+	}
 	return buf.Bytes()
+}
+
+// oneLine keeps a multi-line log entry (a stack trace, say) on a single
+// message line so it cannot be mistaken for the headers or end the message.
+func oneLine(s string) string {
+	return strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ").Replace(s)
 }

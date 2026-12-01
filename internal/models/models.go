@@ -222,11 +222,21 @@ type AlertRule struct {
 	Window           string `gorm:"column:lookback"`
 	ForDuration      string `gorm:"column:for_duration"`
 	Cooldown         string
-	Severity         string
 	Enabled          bool
 	NotifyChannelIDs string `gorm:"column:notify_channel_ids"` // JSON array of channel ids
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	// Structured rule: when Services is non-empty the server builds Query from these
+	// fields. Level is a canonical level (fatal, error, warning, info); with
+	// LevelAndAbove the rule counts that level and anything more severe.
+	Services      string // JSON array of service names
+	Level         string
+	LevelAndAbove bool   `gorm:"column:level_and_above"`
+	MatchText     string `gorm:"column:match_text"`
+	ExcludeText   string `gorm:"column:exclude_text"`
+	// SendLogs attaches up to MaxLogLines of the triggering lines to a firing notification.
+	SendLogs    bool `gorm:"column:send_logs"`
+	MaxLogLines int  `gorm:"column:max_log_lines"`
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // BeforeCreate assigns a UUID if none is set.

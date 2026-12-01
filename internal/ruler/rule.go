@@ -53,8 +53,19 @@ func ValidComparator(c string) bool {
 	return false
 }
 
-// Validate checks a rule's query and durations.
+// Validate checks a rule's query and durations. For a simple rule it also
+// (re)builds Query from the structured fields, so Window must already be set.
 func Validate(r *models.AlertRule) error {
+	w, err := ParseOptDuration(r.Window)
+	if err != nil || w < MinWindow || w > MaxWindow {
+		return fmt.Errorf("window must be a duration between %s and %s", MinWindow, MaxWindow)
+	}
+	if Simple(r) {
+		if err := ValidateSimple(r); err != nil {
+			return err
+		}
+		r.Query = BuildQuery(r)
+	}
 	if !query.IsMetric(r.Query) {
 		return errors.New("query must be a metric query such as count_over_time({service=\"api\"}[5m])")
 	}
@@ -64,10 +75,6 @@ func Validate(r *models.AlertRule) error {
 	if !ValidComparator(r.Comparator) {
 		return errors.New("comparator must be one of gt, gte, lt, lte, eq")
 	}
-	w, err := ParseOptDuration(r.Window)
-	if err != nil || w < MinWindow || w > MaxWindow {
-		return fmt.Errorf("window must be a duration between %s and %s", MinWindow, MaxWindow)
-	}
 	f, err := ParseOptDuration(r.ForDuration)
 	if err != nil || f > MaxForDuration {
 		return fmt.Errorf("for_duration must be a duration up to %s", MaxForDuration)
@@ -75,11 +82,6 @@ func Validate(r *models.AlertRule) error {
 	c, err := ParseOptDuration(r.Cooldown)
 	if err != nil || c > MaxCooldown {
 		return fmt.Errorf("cooldown must be a duration up to %s", MaxCooldown)
-	}
-	switch r.Severity {
-	case "info", "warning", "critical":
-	default:
-		return errors.New("severity must be info, warning or critical")
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/cragone/Super-Argus/internal/models"
@@ -17,10 +18,14 @@ import (
 // QueryFunc evaluates a metric query. *query.Service.Metric adapts to it.
 type QueryFunc func(ctx context.Context, req query.MetricRequest) (*query.MetricResult, error)
 
+// LogsFunc fetches log lines. *query.Service.Range adapts to it.
+type LogsFunc func(ctx context.Context, req query.Request) (*query.Result, error)
+
 // Ruler evaluates enabled rules every Interval.
 type Ruler struct {
 	DB       *gorm.DB
 	Query    QueryFunc
+	Logs     LogsFunc // optional; without it rules that ask for log lines send none
 	Notifier notify.Notifier
 	Log      *slog.Logger
 	Now      func() time.Time
@@ -213,10 +218,42 @@ func (r *Ruler) dispatch(f func()) {
 // Payload builds the notification payload for a rule and event state, shared
 // by every channel type (webhook, email, sms).
 func Payload(rule *models.AlertRule, status string, value float64, at time.Time) notify.Payload {
-	return notify.Payload{
-		Status: status, RuleID: rule.ID, RuleName: rule.Name, Severity: rule.Severity,
+	p := notify.Payload{
+		Status: status, RuleID: rule.ID, RuleName: rule.Name,
 		Query: rule.Query, Comparator: rule.Comparator, Threshold: rule.Threshold, Value: value, At: at,
 	}
+	if Simple(rule) {
+		p.Service, p.Level, p.Window = strings.Join(ServiceList(rule), ", "), LevelLabel(rule), rule.Window
+	}
+	return p
+}
+
+// triggeringLogs returns the lines that counted toward a simple rule in its
+// window: the newest MaxLogLines of them, oldest first. Failures are logged and
+// yield no lines, so a log lookup problem never suppresses the alert itself.
+func (r *Ruler) triggeringLogs(ctx context.Context, rule *models.AlertRule, at time.Time) []notify.LogLine {
+	if r.Logs == nil || !rule.SendLogs || !Simple(rule) {
+		return nil
+	}
+	win, err := ParseOptDuration(rule.Window)
+	if err != nil || win <= 0 {
+		return nil
+	}
+	limit := min(max(rule.MaxLogLines, 1), MaxLogLines)
+	res, err := r.Logs(ctx, query.Request{
+		Query: Selector(rule), Start: at.Add(-win).UnixNano(), End: at.Add(time.Second).UnixNano(),
+		Limit: limit, Backward: true,
+	})
+	if err != nil {
+		r.log().Warn("ruler: fetch log lines", "rule", rule.ID, "err", err)
+		return nil
+	}
+	out := make([]notify.LogLine, 0, len(res.Entries))
+	for i := len(res.Entries) - 1; i >= 0; i-- { // entries are newest first
+		e := res.Entries[i]
+		out = append(out, notify.LogLine{At: time.Unix(0, e.TS).UTC(), Line: e.Line})
+	}
+	return out
 }
 
 // deliver sends to each of the rule's channels and records the outcome on the event.
@@ -231,10 +268,14 @@ func (r *Ruler) deliver(ctx context.Context, rule *models.AlertRule, ev models.A
 		r.log().Error("ruler: load channels", "rule", rule.ID, "err", err)
 		return
 	}
+	payload := Payload(rule, ev.State, ev.Value, ev.At)
+	if ev.State == models.AlertFiring {
+		payload.Logs = r.triggeringLogs(ctx, rule, ev.At)
+	}
 	var errMsg string
 	sent := false
 	for _, ch := range chans {
-		if err := r.Notifier.Send(ctx, ch, Payload(rule, ev.State, ev.Value, ev.At)); err != nil {
+		if err := r.Notifier.Send(ctx, ch, payload); err != nil {
 			r.log().Warn("ruler: notify", "rule", rule.ID, "channel", ch.ID, "err", err)
 			errMsg = ch.Name + ": " + err.Error()
 			continue

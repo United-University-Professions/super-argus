@@ -30,12 +30,25 @@ type Payload struct {
 	Status     string    `json:"status"` // firing | resolved | test
 	RuleID     string    `json:"rule_id"`
 	RuleName   string    `json:"rule_name"`
-	Severity   string    `json:"severity"`
 	Query      string    `json:"query"`
 	Comparator string    `json:"comparator"`
 	Threshold  float64   `json:"threshold"`
 	Value      float64   `json:"value"`
 	At         time.Time `json:"at"`
+
+	// Set for rules built from a service and level. Logs is only present when
+	// the rule asked for log lines; it is the most recent lines of the window,
+	// oldest first.
+	Service string    `json:"service,omitempty"`
+	Level   string    `json:"level,omitempty"` // e.g. "error" or "error and above"
+	Window  string    `json:"window,omitempty"`
+	Logs    []LogLine `json:"logs,omitempty"`
+}
+
+// LogLine is one log line attached to a notification.
+type LogLine struct {
+	At   time.Time `json:"at"`
+	Line string    `json:"line"`
 }
 
 // Notifier sends a payload to a channel.
