@@ -6,7 +6,7 @@ import { Button, Card, Chip, ErrorText } from '@/components/ui';
 import { useAlertEvents, useAlertMutations, useAlertRules, useChannels } from '@/hooks/useAlerts';
 import { useCanEdit } from '@/hooks/useDashboards';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
-import { describeCondition, formatValue, stateColor, type AlertState } from '@/lib/alerts';
+import { describeCondition, describeSimple, formatValue, isSimpleRule, ruleToInput, stateColor, type AlertState } from '@/lib/alerts';
 import { mono, useTheme } from '@/theme';
 
 function StateBadge({ state }: { state: AlertState | 'resolved' }) {
@@ -27,14 +27,7 @@ function RuleCard({ rule, canEdit, onEdit }: { rule: AlertRule; canEdit: boolean
   const [error, setError] = useState<string | null>(null);
   const toggle = () =>
     updateRule.mutate(
-      {
-        id: rule.id,
-        body: {
-          name: rule.name, query: rule.query, comparator: rule.comparator, threshold: rule.threshold, window: rule.window,
-          for_duration: rule.for_duration, cooldown: rule.cooldown, severity: rule.severity, enabled: !rule.enabled,
-          notify_channel_ids: rule.notify_channel_ids,
-        },
-      },
+      { id: rule.id, body: ruleToInput(rule, { enabled: !rule.enabled }) },
       { onError: (e) => setError(errorMessage(e, 'Could not update the rule')) },
     );
   return (
@@ -45,11 +38,15 @@ function RuleCard({ rule, canEdit, onEdit }: { rule: AlertRule; canEdit: boolean
         </span>
         <StateBadge state={rule.enabled ? rule.state.state : 'ok'} />
       </div>
-      <span style={{ ...mono, color: t.textDim, fontSize: 12, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-        {rule.query}
-      </span>
+      {isSimpleRule(rule) ? (
+        <span style={{ color: t.text, fontSize: 13 }}>{describeSimple(rule)}</span>
+      ) : (
+        <span style={{ ...mono, color: t.textDim, fontSize: 12, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+          {rule.query}
+        </span>
+      )}
       <span style={{ color: t.textDim, fontSize: 12 }}>
-        {describeCondition(rule)} · {rule.severity}
+        {isSimpleRule(rule) ? '' : `${describeCondition(rule)} · `}{rule.severity}
         {rule.enabled ? '' : ' · disabled'}
       </span>
       {rule.enabled && rule.state.last_eval && (

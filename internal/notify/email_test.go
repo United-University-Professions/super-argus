@@ -174,3 +174,31 @@ func TestEmailRetriesOn4xxAndGivesUpOn5xx(t *testing.T) {
 	require.Error(t, err)
 	require.Empty(t, sleeps, "permanent SMTP failure is not retried")
 }
+
+func TestEmailBodyIncludesServiceLevelAndLogs(t *testing.T) {
+	p := Payload{
+		Status: "firing", RuleName: "api errors", Severity: "critical", At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+		Service: "api", Level: "error and above", Window: "5m",
+		Logs: []LogLine{
+			{At: time.Date(2026, 1, 2, 3, 4, 1, 0, time.UTC), Line: "first"},
+			{At: time.Date(2026, 1, 2, 3, 4, 2, 0, time.UTC), Line: "panic: boom\n\tat main.go:1\r\n.dot"},
+		},
+	}
+	msg := string(buildEmailMessage("a@x.io", []string{"b@x.io"}, p))
+	require.Contains(t, msg, "Service: api\r\n")
+	require.Contains(t, msg, "Level: error and above\r\n")
+	require.Contains(t, msg, "Window: 5m\r\n")
+	require.Contains(t, msg, "Log lines (2, oldest first):\r\n")
+	require.Contains(t, msg, "03:04:01.000  first\r\n")
+	require.Contains(t, msg, "panic: boom ⏎ \tat main.go:1 ⏎ .dot\r\n", "multi-line entries stay on one line")
+
+	plain := string(buildEmailMessage("a@x.io", []string{"b@x.io"}, Payload{Status: "firing", RuleName: "r", At: p.At}))
+	require.NotContains(t, plain, "Service:")
+	require.NotContains(t, plain, "Log lines")
+}
+
+func TestSMSBodyNamesServiceAndLevel(t *testing.T) {
+	p := Payload{Status: "firing", Severity: "critical", RuleName: "r", Comparator: "gte", Threshold: 5, Value: 7, Service: "api", Level: "error"}
+	require.Contains(t, smsBody(p), "[api error]")
+	require.NotContains(t, smsBody(Payload{Status: "firing", RuleName: "r"}), "] [")
+}

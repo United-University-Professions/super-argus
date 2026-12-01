@@ -68,6 +68,11 @@ export function useAlertMutations() {
       mutationFn: async (body: ChannelInput) => unwrap(await api.POST('/channels', { body })),
       onSuccess: refreshChannels,
     }),
+    updateChannel: useMutation({
+      mutationFn: async (v: { id: string; body: ChannelInput }) =>
+        unwrap(await api.PUT('/channels/{id}', { params: { path: { id: v.id } }, body: v.body })),
+      onSuccess: refreshChannels,
+    }),
     deleteChannel: useMutation({
       mutationFn: async (id: string) => {
         const r = await api.DELETE('/channels/{id}', { params: { path: { id } } });

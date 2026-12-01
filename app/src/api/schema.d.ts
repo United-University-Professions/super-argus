@@ -929,13 +929,39 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /**
+         * @description A rule is either structured or raw. Set `service` for a structured rule: the server
+         *     builds the metric query from service, level and the include/exclude text, counting
+         *     matching lines across the service in `window`, and `query` is ignored. Without `service`
+         *     the rule is a raw metric query and `query` and `comparator` are required.
+         */
         AlertRuleInput: {
             name: string;
-            /** @description A metric query */
-            query: string;
-            /** @enum {string} */
-            comparator: "gt" | "gte" | "lt" | "lte" | "eq";
+            /** @description A metric query. Required unless service is set */
+            query?: string;
+            /**
+             * @description Required unless service is set, where it defaults to gte
+             * @enum {string}
+             */
+            comparator?: "gt" | "gte" | "lt" | "lte" | "eq";
             threshold: number;
+            /** @description Service (value of the service label) to count lines for. Makes this a structured rule */
+            service?: string;
+            /**
+             * @description Only count lines at this level. Empty counts every level
+             * @enum {string}
+             */
+            level?: "" | "fatal" | "error" | "warning" | "info" | "unknown";
+            /** @description Count the level and every more severe level. Default false */
+            level_and_above?: boolean;
+            /** @description Only count lines containing this text */
+            match_text?: string;
+            /** @description Ignore lines containing this text */
+            exclude_text?: string;
+            /** @description Attach the triggering log lines to a firing notification. Default false */
+            send_logs?: boolean;
+            /** @description Most lines to attach (newest in the window). Default 50 */
+            max_log_lines?: number;
             /**
              * @description Evaluation lookback, 15s to 1h
              * @default 5m
@@ -974,10 +1000,19 @@ export interface components {
             id: string;
             owner_id: string;
             name: string;
+            /** @description For a structured rule, the query the server built */
             query: string;
             /** @enum {string} */
             comparator: "gt" | "gte" | "lt" | "lte" | "eq";
             threshold: number;
+            /** @description Empty for a raw-query rule */
+            service: string;
+            level: string;
+            level_and_above: boolean;
+            match_text: string;
+            exclude_text: string;
+            send_logs: boolean;
+            max_log_lines: number;
             window: string;
             for_duration: string;
             cooldown: string;

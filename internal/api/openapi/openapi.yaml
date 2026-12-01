@@ -1023,12 +1023,24 @@ components:
         updated_at: { type: string, format: date-time }
     AlertRuleInput:
       type: object
-      required: [name, query, comparator, threshold]
+      required: [name, threshold]
+      description: |
+        A rule is either structured or raw. Set `service` for a structured rule: the server
+        builds the metric query from service, level and the include/exclude text, counting
+        matching lines across the service in `window`, and `query` is ignored. Without `service`
+        the rule is a raw metric query and `query` and `comparator` are required.
       properties:
         name: { type: string }
-        query: { type: string, description: A metric query }
-        comparator: { type: string, enum: [gt, gte, lt, lte, eq] }
+        query: { type: string, description: 'A metric query. Required unless service is set' }
+        comparator: { type: string, enum: [gt, gte, lt, lte, eq], description: 'Required unless service is set, where it defaults to gte' }
         threshold: { type: number }
+        service: { type: string, description: 'Service (value of the service label) to count lines for. Makes this a structured rule' }
+        level: { type: string, enum: ['', fatal, error, warning, info, unknown], description: 'Only count lines at this level. Empty counts every level' }
+        level_and_above: { type: boolean, description: 'Count the level and every more severe level. Default false' }
+        match_text: { type: string, description: 'Only count lines containing this text' }
+        exclude_text: { type: string, description: 'Ignore lines containing this text' }
+        send_logs: { type: boolean, description: 'Attach the triggering log lines to a firing notification. Default false' }
+        max_log_lines: { type: integer, minimum: 1, maximum: 200, description: 'Most lines to attach (newest in the window). Default 50' }
         window: { type: string, description: 'Evaluation lookback, 15s to 1h', default: 5m }
         for_duration: { type: string, description: 'Breach must persist this long before firing, up to 24h', default: 0s }
         cooldown: { type: string, description: 'Minimum time between firing notifications, up to 7d', default: 0s }
@@ -1046,14 +1058,21 @@ components:
         last_error: { type: string }
     AlertRule:
       type: object
-      required: [id, owner_id, name, query, comparator, threshold, window, for_duration, cooldown, severity, enabled, notify_channel_ids, state, created_at, updated_at]
+      required: [id, owner_id, name, query, comparator, threshold, service, level, level_and_above, match_text, exclude_text, send_logs, max_log_lines, window, for_duration, cooldown, severity, enabled, notify_channel_ids, state, created_at, updated_at]
       properties:
         id: { type: string }
         owner_id: { type: string }
         name: { type: string }
-        query: { type: string }
+        query: { type: string, description: 'For a structured rule, the query the server built' }
         comparator: { type: string, enum: [gt, gte, lt, lte, eq] }
         threshold: { type: number }
+        service: { type: string, description: 'Empty for a raw-query rule' }
+        level: { type: string }
+        level_and_above: { type: boolean }
+        match_text: { type: string }
+        exclude_text: { type: string }
+        send_logs: { type: boolean }
+        max_log_lines: { type: integer }
         window: { type: string }
         for_duration: { type: string }
         cooldown: { type: string }

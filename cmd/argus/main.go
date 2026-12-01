@@ -159,6 +159,9 @@ func main() {
 		Query: func(ctx context.Context, req query.MetricRequest) (*query.MetricResult, error) {
 			return qsvc.Metric(ctx, "ruler", req)
 		},
+		Logs: func(ctx context.Context, req query.Request) (*query.Result, error) {
+			return qsvc.Range(ctx, "ruler", req)
+		},
 		Go: func(f func()) {
 			wg.Add(1)
 			go func() { defer wg.Done(); f() }()

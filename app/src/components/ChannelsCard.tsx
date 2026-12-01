@@ -35,7 +35,9 @@ function summarize(c: Channel): string {
 export function ChannelsCard() {
   const t = useTheme();
   const channels = useChannels();
-  const { createChannel, deleteChannel, testChannel } = useAlertMutations();
+  const { createChannel, updateChannel, deleteChannel, testChannel } = useAlertMutations();
+  // The channel being edited, or null when the form adds a new one.
+  const [editing, setEditing] = useState<Channel | null>(null);
   const [type, setType] = useState<ChannelType>('webhook');
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
@@ -46,46 +48,66 @@ export function ChannelsCard() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [secret, setSecret] = useState('');
+  const [clearSecret, setClearSecret] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, string>>({});
 
   const reset = () => {
+    setEditing(null); setType('webhook');
     setName(''); setUrl(''); setSmtpHost(''); setSmtpPort(''); setUsername('');
-    setAccountSid(''); setFrom(''); setTo(''); setSecret('');
+    setAccountSid(''); setFrom(''); setTo(''); setSecret(''); setClearSecret(false);
   };
 
-  const add = () => {
+  /** Load a channel into the form. Anything the API does not return (URL, port, username,
+   *  account SID, secret) starts blank, and blank means "keep what is stored". */
+  const startEdit = (c: Channel) => {
+    reset();
+    setError(null);
+    setEditing(c);
+    setType(c.type);
+    setName(c.name);
+    setSmtpHost(c.smtp_host ?? '');
+    setFrom(c.from ?? '');
+    setTo((c.to ?? []).join(', '));
+  };
+
+  const submit = () => {
     setError(null);
     if (!name.trim()) return setError('Name is required');
-    const withSecret = (body: ChannelInput) => (secret ? { ...body, secret } : body);
+    // Creating needs every field. Editing only needs the ones the API cannot hand back.
+    const creating = editing === null;
+    // New secret, an explicit clear (""), or omitted to keep the stored one.
+    const secretField: Pick<ChannelInput, 'secret'> = clearSecret ? { secret: '' } : secret ? { secret } : {};
 
     let body: ChannelInput;
     if (type === 'webhook') {
-      if (!url.trim()) return setError('URL is required');
-      body = withSecret({ name: name.trim(), type: 'webhook', url: url.trim() });
+      if (creating && !url.trim()) return setError('URL is required');
+      body = { name: name.trim(), type: 'webhook', ...(url.trim() ? { url: url.trim() } : {}), ...secretField };
     } else if (type === 'email') {
       const port = Number(smtpPort);
       if (!smtpHost.trim()) return setError('SMTP host is required');
-      if (!smtpPort.trim() || !Number.isInteger(port) || port < 1 || port > 65535) return setError('SMTP port must be between 1 and 65535');
+      if ((creating || smtpPort.trim()) && (!Number.isInteger(port) || port < 1 || port > 65535)) return setError('SMTP port must be between 1 and 65535');
       if (!from.trim()) return setError('From address is required');
       const recipients = toList(to);
       if (recipients.length === 0) return setError('At least one recipient is required');
-      body = withSecret({
-        name: name.trim(), type: 'email', smtp_host: smtpHost.trim(), smtp_port: port,
-        ...(username.trim() ? { username: username.trim() } : {}), from: from.trim(), to: recipients,
-      });
+      body = {
+        name: name.trim(), type: 'email', smtp_host: smtpHost.trim(), ...(smtpPort.trim() ? { smtp_port: port } : {}),
+        ...(username.trim() ? { username: username.trim() } : {}), from: from.trim(), to: recipients, ...secretField,
+      };
     } else {
-      if (!accountSid.trim()) return setError('Account SID is required');
+      if (creating && !accountSid.trim()) return setError('Account SID is required');
       if (!from.trim()) return setError('From number is required');
       const recipients = toList(to);
       if (recipients.length === 0) return setError('At least one recipient is required');
-      body = withSecret({ name: name.trim(), type: 'sms', account_sid: accountSid.trim(), from: from.trim(), to: recipients });
+      body = {
+        name: name.trim(), type: 'sms', ...(accountSid.trim() ? { account_sid: accountSid.trim() } : {}),
+        from: from.trim(), to: recipients, ...secretField,
+      };
     }
 
-    createChannel.mutate(body, {
-      onSuccess: reset,
-      onError: (e) => setError(errorMessage(e, 'Could not add the channel')),
-    });
+    const handlers = { onSuccess: reset, onError: (e: unknown) => setError(errorMessage(e, creating ? 'Could not add the channel' : 'Could not save the channel')) };
+    if (editing) updateChannel.mutate({ id: editing.id, body }, handlers);
+    else createChannel.mutate(body, handlers);
   };
   const test = (id: string) =>
     testChannel.mutate(id, {
@@ -97,6 +119,9 @@ export function ChannelsCard() {
     color: t.text, backgroundColor: t.surface, borderColor: t.border, borderWidth: 1, borderStyle: 'solid',
     borderRadius: 8, padding: '8px 10px', fontSize: 14, width: '100%',
   };
+  const hint: CSSProperties = { color: t.textDim, fontSize: 12 };
+  const keep = editing ? ' (leave blank to keep)' : '';
+  const secretWhat = type === 'webhook' ? 'signing secret' : type === 'email' ? 'SMTP password' : 'auth token';
   return (
     <Card style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <span style={{ color: t.text, fontSize: 16, fontWeight: 700 }}>Notification channels</span>
@@ -109,39 +134,56 @@ export function ChannelsCard() {
             {c.has_secret ? ' · signed' : ''}
           </span>
           <div style={{ display: 'flex', gap: 8 }}>
+            <Chip label="Edit" accessibilityLabel={`Edit channel ${c.name}`} selected={editing?.id === c.id} onPress={() => startEdit(c)} />
             <Chip label="Send test" accessibilityLabel={`Test ${c.name}`} onPress={() => test(c.id)} />
             <Chip
               label="Delete"
               accessibilityLabel={`Delete channel ${c.name}`}
-              onPress={() => deleteChannel.mutate(c.id, { onError: (e) => setError(errorMessage(e, 'Could not delete the channel')) })}
+              onPress={() => {
+                if (editing?.id === c.id) reset();
+                deleteChannel.mutate(c.id, { onError: (e) => setError(errorMessage(e, 'Could not delete the channel')) });
+              }}
             />
           </div>
           {results[c.id] && <span style={{ color: t.textDim, fontSize: 12 }}>{results[c.id]}</span>}
         </div>
       ))}
 
-      <div style={{ display: 'flex', gap: 6 }}>
-        {CHANNEL_TYPES.map((ct) => (
-          <Chip
-            key={ct.id}
-            label={ct.label}
-            selected={type === ct.id}
-            accessibilityLabel={`Channel type ${ct.label}`}
-            onPress={() => setType(ct.id)}
-          />
-        ))}
-      </div>
+      <span style={{ color: t.text, fontWeight: 600 }}>{editing ? `Edit ${editing.name}` : 'Add a channel'}</span>
+      {editing ? (
+        <span style={hint}>The channel type cannot change. Blank fields keep their current value.</span>
+      ) : (
+        <div style={{ display: 'flex', gap: 6 }}>
+          {CHANNEL_TYPES.map((ct) => (
+            <Chip
+              key={ct.id}
+              label={ct.label}
+              selected={type === ct.id}
+              accessibilityLabel={`Channel type ${ct.label}`}
+              onPress={() => setType(ct.id)}
+            />
+          ))}
+        </div>
+      )}
       <input aria-label="Channel name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} style={field} />
 
       {type === 'webhook' && (
-        <input aria-label="Webhook URL" placeholder="https://example.com/hook" value={url} onChange={(e) => setUrl(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
+        <input
+          aria-label="Webhook URL"
+          placeholder={editing ? `Keep ${editing.url_host ?? 'current URL'}` : 'https://example.com/hook'}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          autoCapitalize="none"
+          autoCorrect="off"
+          style={field}
+        />
       )}
 
       {type === 'email' && (
         <>
           <input aria-label="SMTP host" placeholder="smtp.example.com" value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
-          <input aria-label="SMTP port" placeholder="587" value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} inputMode="numeric" style={field} />
-          <input aria-label="SMTP username" placeholder="Username (optional)" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
+          <input aria-label="SMTP port" placeholder={editing ? 'Port (keep current)' : '587'} value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} inputMode="numeric" style={field} />
+          <input aria-label="SMTP username" placeholder={editing ? 'Username (keep current)' : 'Username (optional)'} value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
           <input aria-label="From address" placeholder="alerts@example.com" value={from} onChange={(e) => setFrom(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
           <input aria-label="Recipients" placeholder="oncall@example.com, lead@example.com" value={to} onChange={(e) => setTo(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
         </>
@@ -149,7 +191,7 @@ export function ChannelsCard() {
 
       {type === 'sms' && (
         <>
-          <input aria-label="Twilio account SID" placeholder="ACxxxxxxxxxxxxxxxx" value={accountSid} onChange={(e) => setAccountSid(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
+          <input aria-label="Twilio account SID" placeholder={editing ? `Account SID (keep ${editing.account_sid ?? 'current'})` : 'ACxxxxxxxxxxxxxxxx'} value={accountSid} onChange={(e) => setAccountSid(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
           <input aria-label="From number" placeholder="+15550000000" value={from} onChange={(e) => setFrom(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
           <input aria-label="Recipients" placeholder="+15551111111, +15552222222" value={to} onChange={(e) => setTo(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
         </>
@@ -157,15 +199,32 @@ export function ChannelsCard() {
 
       <input
         aria-label="Secret"
-        placeholder={type === 'webhook' ? 'Signing secret (optional)' : type === 'email' ? 'SMTP password (optional)' : 'Auth token (optional)'}
+        placeholder={`${secretWhat[0].toUpperCase()}${secretWhat.slice(1)}${editing ? keep : ' (optional)'}`}
         value={secret}
-        onChange={(e) => setSecret(e.target.value)}
+        onChange={(e) => { setSecret(e.target.value); if (e.target.value) setClearSecret(false); }}
         autoCapitalize="none"
         type="password"
+        disabled={clearSecret}
         style={field}
       />
+      {editing?.has_secret && (
+        <Chip
+          label={clearSecret ? `Will remove the ${secretWhat}` : `Remove the ${secretWhat}`}
+          accessibilityLabel="Clear secret"
+          selected={clearSecret}
+          onPress={() => { setClearSecret((v) => !v); setSecret(''); }}
+        />
+      )}
       {error && <ErrorText>{error}</ErrorText>}
-      <Button title="Add channel" onPress={add} loading={createChannel.isPending} />
+      <div style={{ display: 'flex', gap: 8 }}>
+        <Button
+          title={editing ? 'Save channel' : 'Add channel'}
+          onPress={submit}
+          loading={createChannel.isPending || updateChannel.isPending}
+          style={{ flex: 1 }}
+        />
+        {editing && <Button title="Cancel edit" variant="ghost" onPress={() => { reset(); setError(null); }} />}
+      </div>
     </Card>
   );
 }
