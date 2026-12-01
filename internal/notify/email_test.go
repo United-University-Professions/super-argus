@@ -177,7 +177,7 @@ func TestEmailRetriesOn4xxAndGivesUpOn5xx(t *testing.T) {
 
 func TestEmailBodyIncludesServiceLevelAndLogs(t *testing.T) {
 	p := Payload{
-		Status: "firing", RuleName: "api errors", Severity: "critical", At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+		Status: "firing", RuleName: "api errors", At: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 		Service: "api", Level: "error and above", Window: "5m",
 		Logs: []LogLine{
 			{At: time.Date(2026, 1, 2, 3, 4, 1, 0, time.UTC), Line: "first"},
@@ -198,7 +198,7 @@ func TestEmailBodyIncludesServiceLevelAndLogs(t *testing.T) {
 }
 
 func TestSMSBodyNamesServiceAndLevel(t *testing.T) {
-	p := Payload{Status: "firing", Severity: "critical", RuleName: "r", Comparator: "gte", Threshold: 5, Value: 7, Service: "api", Level: "error"}
+	p := Payload{Status: "firing", RuleName: "r", Comparator: "gte", Threshold: 5, Value: 7, Service: "api", Level: "error"}
 	require.Contains(t, smsBody(p), "[api error]")
 	require.NotContains(t, smsBody(Payload{Status: "firing", RuleName: "r"}), "] [")
 }

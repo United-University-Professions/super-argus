@@ -46,8 +46,7 @@ function RuleCard({ rule, canEdit, onEdit }: { rule: AlertRule; canEdit: boolean
         </span>
       )}
       <span style={{ color: t.textDim, fontSize: 12 }}>
-        {isSimpleRule(rule) ? '' : `${describeCondition(rule)} · `}{rule.severity}
-        {rule.enabled ? '' : ' · disabled'}
+        {[isSimpleRule(rule) ? '' : describeCondition(rule), rule.enabled ? '' : 'disabled'].filter(Boolean).join(' · ')}
       </span>
       {rule.enabled && rule.state.last_eval && (
         <span style={{ color: t.textDim, fontSize: 12 }}>Last value {formatValue(rule.state.last_value)}</span>

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/cragone/Super-Argus/internal/models"
@@ -218,11 +219,11 @@ func (r *Ruler) dispatch(f func()) {
 // by every channel type (webhook, email, sms).
 func Payload(rule *models.AlertRule, status string, value float64, at time.Time) notify.Payload {
 	p := notify.Payload{
-		Status: status, RuleID: rule.ID, RuleName: rule.Name, Severity: rule.Severity,
+		Status: status, RuleID: rule.ID, RuleName: rule.Name,
 		Query: rule.Query, Comparator: rule.Comparator, Threshold: rule.Threshold, Value: value, At: at,
 	}
 	if Simple(rule) {
-		p.Service, p.Level, p.Window = rule.Service, LevelLabel(rule), rule.Window
+		p.Service, p.Level, p.Window = strings.Join(ServiceList(rule), ", "), LevelLabel(rule), rule.Window
 	}
 	return p
 }

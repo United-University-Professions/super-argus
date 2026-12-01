@@ -45,10 +45,10 @@ describe('alert helpers', () => {
     expect(describeLevel('warning', false)).toBe('warning');
     expect(
       describeSimple({
-        service: 'api', level: 'error', level_and_above: true, comparator: 'gte', threshold: 5, window: '5m',
+        services: ['api', 'web'], level: 'error', level_and_above: true, comparator: 'gte', threshold: 5, window: '5m',
         send_logs: true, match_text: 'timeout', exclude_text: '',
       }),
-    ).toBe('api · ≥ 5 × error and above in 5m · including "timeout" · sends log lines');
+    ).toBe('api, web · ≥ 5 × error and above in 5m · including "timeout" · sends log lines');
   });
 
   it('formats values', () => {
@@ -61,8 +61,8 @@ describe('AlertRuleForm', () => {
   const channels: Channel[] = [{ id: 'c1', name: 'ops', type: 'webhook', url_host: 'h.io', has_secret: false, created_at: '', updated_at: '' }];
   const initial: AlertRule = {
     id: 'r1', owner_id: 'u', name: 'errors', query: 'rate({a="b"}[1m])', comparator: 'gt', threshold: 5, window: '5m',
-    for_duration: '2m', cooldown: '0s', severity: 'critical', enabled: true, notify_channel_ids: ['c1'],
-    service: '', level: '', level_and_above: false, match_text: '', exclude_text: '', send_logs: false, max_log_lines: 50,
+    for_duration: '2m', cooldown: '0s', enabled: true, notify_channel_ids: ['c1'],
+    services: [], level: '', level_and_above: false, match_text: '', exclude_text: '', send_logs: false, max_log_lines: 50,
     state: { state: 'ok', since: '', last_eval: null, last_value: 0, last_error: '' }, created_at: '', updated_at: '',
   };
 
@@ -76,7 +76,7 @@ describe('AlertRuleForm', () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit).toHaveBeenCalledWith({
       name: 'errors', query: 'rate({a="b"}[1m])', comparator: 'lte', threshold: 9.5, window: '5m', for_duration: '2m',
-      cooldown: '0s', severity: 'critical', enabled: true, notify_channel_ids: [],
+      cooldown: '0s', enabled: true, notify_channel_ids: [],
     });
   });
 
@@ -93,11 +93,11 @@ describe('AlertRuleForm', () => {
 describe('rule input round trip', () => {
   const raw: AlertRule = {
     id: 'r1', owner_id: 'u', name: 'raw', query: 'rate({a="b"}[1m])', comparator: 'gt', threshold: 5, window: '5m',
-    for_duration: '0s', cooldown: '0s', severity: 'info', enabled: true, notify_channel_ids: [],
-    service: '', level: '', level_and_above: false, match_text: '', exclude_text: '', send_logs: false, max_log_lines: 50,
+    for_duration: '0s', cooldown: '0s', enabled: true, notify_channel_ids: [],
+    services: [], level: '', level_and_above: false, match_text: '', exclude_text: '', send_logs: false, max_log_lines: 50,
     state: { state: 'ok', since: '', last_eval: null, last_value: 0, last_error: '' }, created_at: '', updated_at: '',
   };
-  const simple: AlertRule = { ...raw, name: 'api', query: 'built', service: 'api', level: 'error', level_and_above: true, send_logs: true, max_log_lines: 20 };
+  const simple: AlertRule = { ...raw, name: 'api', query: 'built', services: ['api'], level: 'error', level_and_above: true, send_logs: true, max_log_lines: 20 };
 
   it('keeps a raw rule raw when toggled', () => {
     expect(isSimpleRule(raw)).toBe(false);
@@ -110,7 +110,7 @@ describe('rule input round trip', () => {
   it('keeps a simple rule simple when toggled, so its service and log lines survive', () => {
     expect(isSimpleRule(simple)).toBe(true);
     const body = ruleToInput(simple, { enabled: false });
-    expect(body).toMatchObject({ service: 'api', level: 'error', level_and_above: true, send_logs: true, max_log_lines: 20, enabled: false });
+    expect(body).toMatchObject({ services: ['api'], level: 'error', level_and_above: true, send_logs: true, max_log_lines: 20, enabled: false });
     expect(body).not.toHaveProperty('query');
   });
 });
@@ -128,7 +128,8 @@ describe('AlertRuleForm simple mode', () => {
 
   it('starts in simple mode and lists services to pick from', async () => {
     render(withClient(<AlertRuleForm channels={channels} submitLabel="Create rule" onSubmit={vi.fn()} onCancel={vi.fn()} />));
-    expect(await screen.findByLabelText('Service api')).toBeTruthy();
+    fireEvent.click(await screen.findByLabelText('Choose services'));
+    expect(screen.getByLabelText('Service api')).toBeTruthy();
     expect(screen.getByLabelText('Service billing')).toBeTruthy();
     expect(screen.queryByLabelText('Example query')).toBeNull();
   });
@@ -136,7 +137,9 @@ describe('AlertRuleForm simple mode', () => {
   it('submits a structured rule with no query, and the server builds it', async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(withClient(<AlertRuleForm channels={channels} submitLabel="Create rule" onSubmit={onSubmit} onCancel={vi.fn()} />));
-    fireEvent.click(await screen.findByLabelText('Service api'));
+    fireEvent.click(await screen.findByLabelText('Choose services'));
+    fireEvent.click(screen.getByLabelText('Service api'));
+    fireEvent.click(screen.getByLabelText('Service billing'));
     fireEvent.click(screen.getByLabelText('Level warning'));
     fireEvent.click(screen.getByLabelText('Level and above'));
     fireEvent.change(screen.getByLabelText('Threshold'), { target: { value: '3' } });
@@ -148,8 +151,8 @@ describe('AlertRuleForm simple mode', () => {
     fireEvent.click(screen.getByLabelText('Create rule'));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit).toHaveBeenCalledWith({
-      name: 'api warning and above', comparator: 'gte', threshold: 3, window: '15m', for_duration: '0s', cooldown: '0s',
-      severity: 'warning', enabled: true, notify_channel_ids: ['c1'], service: 'api', level: 'warning', level_and_above: true,
+      name: 'api, billing warning and above', comparator: 'gte', threshold: 3, window: '15m', for_duration: '0s', cooldown: '0s',
+      enabled: true, notify_channel_ids: ['c1'], services: ['api', 'billing'], level: 'warning', level_and_above: true,
       match_text: 'timeout', exclude_text: '', send_logs: true, max_log_lines: 20,
     });
   });
@@ -157,10 +160,11 @@ describe('AlertRuleForm simple mode', () => {
   it('needs a service, and a valid log line count', async () => {
     const onSubmit = vi.fn();
     render(withClient(<AlertRuleForm channels={channels} submitLabel="Create rule" onSubmit={onSubmit} onCancel={vi.fn()} />));
-    await screen.findByLabelText('Service api');
+    await screen.findByLabelText('Choose services');
     fireEvent.click(screen.getByLabelText('Create rule'));
     expect((await screen.findByRole('alert')).textContent).toMatch(/service/i);
 
+    fireEvent.click(screen.getByLabelText('Choose services'));
     fireEvent.click(screen.getByLabelText('Service api'));
     fireEvent.click(screen.getByLabelText('Send log lines'));
     fireEvent.change(screen.getByLabelText('Max log lines'), { target: { value: '9000' } });
@@ -172,15 +176,17 @@ describe('AlertRuleForm simple mode', () => {
   it('reopens a saved simple rule in simple mode and can switch to a raw query', async () => {
     const saved: AlertRule = {
       id: 'r2', owner_id: 'u', name: 'api errors', query: 'built', comparator: 'gte', threshold: 5, window: '5m',
-      for_duration: '0s', cooldown: '0s', severity: 'warning', enabled: true, notify_channel_ids: [],
-      service: 'api', level: 'error', level_and_above: false, match_text: '', exclude_text: '', send_logs: true, max_log_lines: 30,
+      for_duration: '0s', cooldown: '0s', enabled: true, notify_channel_ids: [],
+      services: ['api'], level: 'error', level_and_above: false, match_text: '', exclude_text: '', send_logs: true, max_log_lines: 30,
       state: { state: 'ok', since: '', last_eval: null, last_value: 0, last_error: '' }, created_at: '', updated_at: '',
     };
     render(withClient(<AlertRuleForm initial={saved} channels={channels} submitLabel="Save rule" onSubmit={vi.fn()} onCancel={vi.fn()} />));
-    expect((await screen.findByLabelText('Service api')).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(await screen.findByLabelText('Choose services'));
+    expect((screen.getByLabelText('Service api') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Service billing') as HTMLInputElement).checked).toBe(false);
     expect(screen.getByLabelText('Max log lines')).toHaveProperty('value', '30');
     fireEvent.click(screen.getByLabelText('Advanced rule'));
     expect(screen.queryByLabelText('Level error')).toBeNull();
-    expect(screen.queryByLabelText('Service api')).toBeNull();
+    expect(screen.queryByLabelText('Choose services')).toBeNull();
   });
 });

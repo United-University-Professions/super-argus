@@ -306,7 +306,7 @@ func (s *Server) testChannel(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	sample := notify.Payload{Status: "test", RuleID: "test", RuleName: "Argus test notification",
-		Severity: "info", Query: "count_over_time({service=\"demo\"}[5m])", Comparator: "gt",
+		Query: "count_over_time({service=\"demo\"}[5m])", Comparator: "gt",
 		Threshold: 0, Value: 1, At: time.Now().UTC(),
 		Service: "demo", Level: "error", Window: "5m",
 		Logs: []notify.LogLine{{At: time.Now().UTC(), Line: "sample log line from Argus"}}}
@@ -327,19 +327,18 @@ type alertRuleInput struct {
 	Window           string   `json:"window"`
 	ForDuration      string   `json:"for_duration"`
 	Cooldown         string   `json:"cooldown"`
-	Severity         string   `json:"severity"`
 	Enabled          *bool    `json:"enabled"`
 	NotifyChannelIDs []string `json:"notify_channel_ids"`
 
-	// Structured rule. When Service is set the server builds the query from
-	// these fields and ignores Query.
-	Service       string `json:"service"`
-	Level         string `json:"level"`
-	LevelAndAbove bool   `json:"level_and_above"`
-	MatchText     string `json:"match_text"`
-	ExcludeText   string `json:"exclude_text"`
-	SendLogs      bool   `json:"send_logs"`
-	MaxLogLines   int    `json:"max_log_lines"`
+	// Structured rule. When Services is non-empty the server builds the query
+	// from these fields and ignores Query.
+	Services      []string `json:"services"`
+	Level         string   `json:"level"`
+	LevelAndAbove bool     `json:"level_and_above"`
+	MatchText     string   `json:"match_text"`
+	ExcludeText   string   `json:"exclude_text"`
+	SendLogs      bool     `json:"send_logs"`
+	MaxLogLines   int      `json:"max_log_lines"`
 }
 
 type alertStateView struct {
@@ -360,10 +359,9 @@ type alertRuleView struct {
 	Window           string         `json:"window"`
 	ForDuration      string         `json:"for_duration"`
 	Cooldown         string         `json:"cooldown"`
-	Severity         string         `json:"severity"`
 	Enabled          bool           `json:"enabled"`
 	NotifyChannelIDs []string       `json:"notify_channel_ids"`
-	Service          string         `json:"service"`
+	Services         []string       `json:"services"`
 	Level            string         `json:"level"`
 	LevelAndAbove    bool           `json:"level_and_above"`
 	MatchText        string         `json:"match_text"`
@@ -381,8 +379,8 @@ func viewRule(r models.AlertRule, st *models.AlertState) alertRuleView {
 	v := alertRuleView{
 		ID: r.ID, OwnerID: r.OwnerID, Name: r.Name, Query: r.Query, Comparator: r.Comparator,
 		Threshold: r.Threshold, Window: r.Window, ForDuration: r.ForDuration, Cooldown: r.Cooldown,
-		Severity: r.Severity, Enabled: r.Enabled, NotifyChannelIDs: ids,
-		Service: r.Service, Level: r.Level, LevelAndAbove: r.LevelAndAbove, MatchText: r.MatchText,
+		Enabled: r.Enabled, NotifyChannelIDs: ids,
+		Services: ruler.ServiceList(&r), Level: r.Level, LevelAndAbove: r.LevelAndAbove, MatchText: r.MatchText,
 		ExcludeText: r.ExcludeText, SendLogs: r.SendLogs, MaxLogLines: r.MaxLogLines,
 		State:     alertStateView{State: models.AlertOK, Since: r.CreatedAt},
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
@@ -403,9 +401,8 @@ func (s *Server) applyRuleInput(in *alertRuleInput, rule *models.AlertRule) erro
 	rule.Window = orDefault(in.Window, "5m")
 	rule.ForDuration = orDefault(in.ForDuration, "0s")
 	rule.Cooldown = orDefault(in.Cooldown, "0s")
-	rule.Severity = orDefault(in.Severity, "warning")
-	rule.Service = strings.TrimSpace(in.Service)
-	if rule.Service == "" { // a raw-query rule carries no structured fields
+	ruler.SetServices(rule, in.Services)
+	if !ruler.Simple(rule) { // a raw-query rule carries no structured fields
 		rule.Level, rule.LevelAndAbove, rule.MatchText, rule.ExcludeText = "", false, "", ""
 		rule.SendLogs, rule.MaxLogLines = false, ruler.DefaultLogLines
 	} else {

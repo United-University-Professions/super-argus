@@ -1,8 +1,10 @@
 package ruler
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,11 +19,31 @@ const (
 	MaxLogLines     = 200
 	maxFilterText   = 200
 	maxServiceName  = 200
+	maxServices     = 50
 )
 
 // Simple reports whether the rule is built from structured fields (a service,
 // optional level and line filters) rather than a hand-written query.
-func Simple(r *models.AlertRule) bool { return r.Service != "" }
+func Simple(r *models.AlertRule) bool { return len(ServiceList(r)) > 0 }
+
+// ServiceList returns the services a simple rule watches (stored as a JSON array).
+func ServiceList(r *models.AlertRule) []string {
+	var l []string
+	_ = json.Unmarshal([]byte(r.Services), &l)
+	return l
+}
+
+// SetServices stores the services (deduplicated, blanks dropped) on the rule.
+func SetServices(r *models.AlertRule, names []string) {
+	l := []string{}
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n != "" && !slices.Contains(l, n) {
+			l = append(l, n)
+		}
+	}
+	b, _ := json.Marshal(l)
+	r.Services = string(b)
+}
 
 // matchedLevels returns the canonical levels a rule counts: nothing (any
 // level) when no level is set, just Level, or Level and everything more severe.
@@ -39,8 +61,14 @@ func matchedLevels(r *models.AlertRule) []string {
 
 // ValidateSimple checks the structured fields of a simple rule.
 func ValidateSimple(r *models.AlertRule) error {
-	if len(r.Service) > maxServiceName {
-		return errors.New("service name is too long")
+	l := ServiceList(r)
+	if len(l) > maxServices {
+		return fmt.Errorf("at most %d services", maxServices)
+	}
+	for _, s := range l {
+		if len(s) > maxServiceName {
+			return errors.New("service name is too long")
+		}
 	}
 	if r.Level != "" && !slices.Contains(level.All, r.Level) {
 		return fmt.Errorf("level must be one of %s", strings.Join(level.All, ", "))
@@ -62,7 +90,15 @@ func ValidateSimple(r *models.AlertRule) error {
 // an alert. The level is the server-assigned `level` stream label.
 func Selector(r *models.AlertRule) string {
 	var b strings.Builder
-	b.WriteString("{service=" + strconv.Quote(r.Service))
+	if l := ServiceList(r); len(l) == 1 {
+		b.WriteString("{service=" + strconv.Quote(l[0]))
+	} else {
+		quoted := make([]string, len(l))
+		for i, s := range l {
+			quoted[i] = regexp.QuoteMeta(s)
+		}
+		b.WriteString("{service=~" + strconv.Quote(strings.Join(quoted, "|")))
+	}
 	switch lv := matchedLevels(r); len(lv) {
 	case 0:
 	case 1:

@@ -89,7 +89,7 @@ func newHarness(t *testing.T, forDur, cooldown string) *harness {
 	ids, _ := json.Marshal([]string{ch.ID})
 	h.rule = models.AlertRule{
 		OwnerID: "u", Name: "errors", Query: `count_over_time({service="api"}[5m])`, Comparator: "gt", Threshold: 10,
-		Window: "5m", ForDuration: forDur, Cooldown: cooldown, Severity: "critical", Enabled: true, NotifyChannelIDs: string(ids),
+		Window: "5m", ForDuration: forDur, Cooldown: cooldown, Enabled: true, NotifyChannelIDs: string(ids),
 	}
 	require.NoError(t, Validate(&h.rule))
 	require.NoError(t, h.db.Create(&h.rule).Error)
@@ -167,7 +167,6 @@ func TestFireResolveAndRestart(t *testing.T) {
 	p := h.hooks[0]
 	h.mu.Unlock()
 	require.Equal(t, "errors", p.RuleName)
-	require.Equal(t, "critical", p.Severity)
 	require.Equal(t, float64(50), p.Value)
 }
 
@@ -261,7 +260,7 @@ func TestFiresThroughEmailAndSMSChannels(t *testing.T) {
 	ids, _ := json.Marshal([]string{emailCh.ID, smsCh.ID})
 	rule := models.AlertRule{
 		OwnerID: "u", Name: "errors", Query: `count_over_time({service="api"}[5m])`, Comparator: "gt", Threshold: 10,
-		Window: "5m", ForDuration: "0s", Cooldown: "0s", Severity: "critical", Enabled: true, NotifyChannelIDs: string(ids),
+		Window: "5m", ForDuration: "0s", Cooldown: "0s", Enabled: true, NotifyChannelIDs: string(ids),
 	}
 	require.NoError(t, Validate(&rule))
 	require.NoError(t, g.Create(&rule).Error)
@@ -288,7 +287,7 @@ func TestReduce(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
-	ok := models.AlertRule{Query: `rate({a="b"}[1m])`, Comparator: "gt", Window: "5m", ForDuration: "0s", Cooldown: "", Severity: "info"}
+	ok := models.AlertRule{Query: `rate({a="b"}[1m])`, Comparator: "gt", Window: "5m", ForDuration: "0s", Cooldown: ""}
 	require.NoError(t, Validate(&ok))
 	for name, mut := range map[string]func(*models.AlertRule){
 		"log query":  func(r *models.AlertRule) { r.Query = `{a="b"}` },
@@ -296,7 +295,6 @@ func TestValidate(t *testing.T) {
 		"tiny win":   func(r *models.AlertRule) { r.Window = "1s" },
 		"huge win":   func(r *models.AlertRule) { r.Window = "2h" },
 		"bad for":    func(r *models.AlertRule) { r.ForDuration = "soon" },
-		"severity":   func(r *models.AlertRule) { r.Severity = "meh" },
 	} {
 		r := ok
 		mut(&r)

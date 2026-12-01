@@ -12,8 +12,6 @@ export const COMPARATORS: { id: Comparator; symbol: string }[] = [
   { id: 'eq', symbol: '=' },
 ];
 
-export const SEVERITIES = ['info', 'warning', 'critical'] as const;
-
 /** Levels a simple rule can count, most severe first ("unknown" has no severity to alert on). */
 export const RULE_LEVELS = ['fatal', 'error', 'warning', 'info'] as const;
 export type RuleLevel = (typeof RULE_LEVELS)[number];
@@ -61,8 +59,8 @@ export function validDuration(s: string, allowZero: boolean): boolean {
 }
 
 /** A rule built from a service and level, rather than a hand-written query. */
-export function isSimpleRule(r: Pick<AlertRule, 'service'>): boolean {
-  return !!r.service;
+export function isSimpleRule(r: Pick<AlertRule, 'services'>): boolean {
+  return r.services.length > 0;
 }
 
 /** "error and above", "error", or "any level". */
@@ -73,10 +71,10 @@ export function describeLevel(level: string, andAbove: boolean): string {
 
 /** "api · ≥ 5 × error and above in 5m · emails the log lines", a simple rule in one line. */
 export function describeSimple(
-  r: Pick<AlertRule, 'service' | 'level' | 'level_and_above' | 'comparator' | 'threshold' | 'window' | 'send_logs' | 'match_text' | 'exclude_text'>,
+  r: Pick<AlertRule, 'services' | 'level' | 'level_and_above' | 'comparator' | 'threshold' | 'window' | 'send_logs' | 'match_text' | 'exclude_text'>,
 ): string {
   const parts = [
-    r.service,
+    r.services.join(', '),
     `${comparatorSymbol(r.comparator)} ${r.threshold} × ${describeLevel(r.level, r.level_and_above)} in ${r.window}`,
   ];
   if (r.match_text) parts.push(`including "${r.match_text}"`);
@@ -89,11 +87,11 @@ export function describeSimple(
 export function ruleToInput(r: AlertRule, over: Partial<AlertRuleInput> = {}): AlertRuleInput {
   const base: AlertRuleInput = {
     name: r.name, comparator: r.comparator, threshold: r.threshold, window: r.window, for_duration: r.for_duration,
-    cooldown: r.cooldown, severity: r.severity, enabled: r.enabled, notify_channel_ids: r.notify_channel_ids,
+    cooldown: r.cooldown, enabled: r.enabled, notify_channel_ids: r.notify_channel_ids,
   };
   if (!isSimpleRule(r)) return { ...base, query: r.query, ...over };
   return {
-    ...base, service: r.service, level: r.level as AlertRuleInput['level'], level_and_above: r.level_and_above,
+    ...base, services: r.services, level: r.level as AlertRuleInput['level'], level_and_above: r.level_and_above,
     match_text: r.match_text, exclude_text: r.exclude_text, send_logs: r.send_logs, max_log_lines: r.max_log_lines, ...over,
   };
 }

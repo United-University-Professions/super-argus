@@ -124,7 +124,6 @@ func buildEmailMessage(from string, to []string, p Payload) []byte {
 	buf.WriteString("\r\n")
 	fmt.Fprintf(&buf, "Rule: %s\r\n", p.RuleName)
 	fmt.Fprintf(&buf, "Status: %s\r\n", p.Status)
-	fmt.Fprintf(&buf, "Severity: %s\r\n", p.Severity)
 	fmt.Fprintf(&buf, "Query: %s\r\n", p.Query)
 	fmt.Fprintf(&buf, "Comparator: %s\r\n", p.Comparator)
 	fmt.Fprintf(&buf, "Threshold: %v\r\n", p.Threshold)

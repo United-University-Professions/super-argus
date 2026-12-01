@@ -83,11 +83,6 @@ func Validate(r *models.AlertRule) error {
 	if err != nil || c > MaxCooldown {
 		return fmt.Errorf("cooldown must be a duration up to %s", MaxCooldown)
 	}
-	switch r.Severity {
-	case "info", "warning", "critical":
-	default:
-		return errors.New("severity must be info, warning or critical")
-	}
 	return nil
 }
 

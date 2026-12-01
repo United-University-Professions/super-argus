@@ -13,8 +13,8 @@ import (
 
 func simpleRule(mut func(*models.AlertRule)) *models.AlertRule {
 	r := &models.AlertRule{
-		Name: "api errors", Service: "api", Comparator: "gte", Threshold: 5, Window: "5m",
-		Cooldown: "0s", ForDuration: "0s", Severity: "warning", MaxLogLines: 50,
+		Name: "api errors", Services: `["api"]`, Comparator: "gte", Threshold: 5, Window: "5m",
+		Cooldown: "0s", ForDuration: "0s", MaxLogLines: 50,
 	}
 	if mut != nil {
 		mut(r)
@@ -37,9 +37,11 @@ func TestBuildQuery(t *testing.T) {
 			`sum(count_over_time({service="api", level="fatal"} [5m]))`},
 		{"unknown never widens", func(r *models.AlertRule) { r.Level, r.LevelAndAbove = "unknown", true },
 			`sum(count_over_time({service="api", level="unknown"} [5m]))`},
+		{"several services", func(r *models.AlertRule) { SetServices(r, []string{"api", "web.v2", "api"}) },
+			`sum(count_over_time({service=~"api|web\\.v2"} [5m]))`},
 		{"include and exclude", func(r *models.AlertRule) { r.MatchText, r.ExcludeText = "timeout", "healthcheck" },
 			`sum(count_over_time({service="api"} |= "timeout" != "healthcheck" [5m]))`},
-		{"quotes are escaped", func(r *models.AlertRule) { r.Service, r.MatchText = `a"b`, `say "hi" \o/` },
+		{"quotes are escaped", func(r *models.AlertRule) { SetServices(r, []string{`a"b`}); r.MatchText = `say "hi" \o/` },
 			`sum(count_over_time({service="a\"b"} |= "say \"hi\" \\o/" [5m]))`},
 	}
 	for _, c := range cases {
@@ -71,7 +73,7 @@ func TestValidateSimple(t *testing.T) {
 
 func TestRawRuleIsUntouched(t *testing.T) {
 	r := &models.AlertRule{Query: `count_over_time({service="x"}[5m])`, Comparator: "gt", Window: "5m",
-		ForDuration: "0s", Cooldown: "0s", Severity: "info"}
+		ForDuration: "0s", Cooldown: "0s"}
 	require.NoError(t, Validate(r))
 	require.Equal(t, `count_over_time({service="x"}[5m])`, r.Query)
 }
@@ -86,7 +88,7 @@ func TestLevelLabel(t *testing.T) {
 // logsHarness turns the harness rule into a simple rule that asks for log lines.
 func logsHarness(t *testing.T, sendLogs bool, maxLines int) (*harness, *Ruler, *query.Request) {
 	h := newHarness(t, "0s", "0s")
-	h.rule.Service, h.rule.Level, h.rule.LevelAndAbove = "api", "error", true
+	h.rule.Services, h.rule.Level, h.rule.LevelAndAbove = `["api"]`, "error", true
 	h.rule.SendLogs, h.rule.MaxLogLines = sendLogs, maxLines
 	h.rule.Comparator, h.rule.Threshold = "gte", 3
 	require.NoError(t, Validate(&h.rule))

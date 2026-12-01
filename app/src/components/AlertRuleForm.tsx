@@ -7,7 +7,6 @@ import {
   DEFAULT_MAX_LOG_LINES,
   MAX_LOG_LINES,
   RULE_LEVELS,
-  SEVERITIES,
   WINDOW_CHOICES,
   describeLevel,
   isSimpleRule,
@@ -46,7 +45,9 @@ export function AlertRuleForm({
   const [mode, setMode] = useState<Mode>(initial && !isSimpleRule(initial) ? 'advanced' : 'simple');
   const [name, setName] = useState(initial?.name ?? '');
   const [query, setQuery] = useState(initial?.query ?? '');
-  const [service, setService] = useState(initial?.service ?? '');
+  const [picked, setPicked] = useState<string[]>(initial?.services ?? []);
+  const [serviceText, setServiceText] = useState('');
+  const [serviceOpen, setServiceOpen] = useState(false);
   const [level, setLevel] = useState<string>(initial?.level ?? 'error');
   const [andAbove, setAndAbove] = useState(initial?.level_and_above ?? false);
   const [matchText, setMatchText] = useState(initial?.match_text ?? '');
@@ -58,19 +59,20 @@ export function AlertRuleForm({
   const [windowText, setWindowText] = useState(initial?.window ?? '5m');
   const [forText, setForText] = useState(initial?.for_duration ?? '0s');
   const [cooldown, setCooldown] = useState(initial?.cooldown ?? '0s');
-  const [severity, setSeverity] = useState<AlertRule['severity']>(initial?.severity ?? 'warning');
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
-  const [picked, setPicked] = useState<string[]>(initial?.notify_channel_ids ?? []);
+  const [channelIds, setChannelIds] = useState<string[]>(initial?.notify_channel_ids ?? []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const simple = mode === 'simple';
   // The service list is only what has logged recently; keep the rule's own service pickable.
-  const serviceNames = [...new Set([...(services.data ?? []).map((s) => s.name), ...(service ? [service] : [])])];
+  const serviceNames = [...new Set([...(services.data ?? []).map((s) => s.name), ...picked])];
 
   const save = async () => {
     const th = Number(threshold);
-    if (simple && !service.trim()) return setError('Pick a service');
+    // With no service list to pick from, the typed names (comma separated) are the services.
+    const chosen = serviceNames.length > 0 ? picked : serviceText.split(',').map((s) => s.trim()).filter(Boolean);
+    if (simple && chosen.length === 0) return setError('Pick at least one service');
     if (!simple && !query.trim()) return setError('Enter a metric query');
     if (threshold.trim() === '' || !Number.isFinite(th)) return setError(simple ? 'Count must be a number' : 'Threshold must be a number');
     if (!validDuration(windowText, false)) return setError('Window must be a duration such as 5m');
@@ -80,7 +82,7 @@ export function AlertRuleForm({
     if (simple && sendLogs && (!Number.isInteger(lines) || lines < 1 || lines > MAX_LOG_LINES)) {
       return setError(`Log lines must be a whole number from 1 to ${MAX_LOG_LINES}`);
     }
-    const ruleName = name.trim() || (simple ? `${service} ${describeLevel(level, andAbove)}` : '');
+    const ruleName = name.trim() || (simple ? `${chosen.join(', ')} ${describeLevel(level, andAbove)}` : '');
     if (!ruleName) return setError('Give the rule a name');
 
     const common = {
@@ -90,14 +92,13 @@ export function AlertRuleForm({
       window: windowText.trim(),
       for_duration: forText.trim() || '0s',
       cooldown: cooldown.trim() || '0s',
-      severity,
       enabled,
-      notify_channel_ids: picked,
+      notify_channel_ids: channelIds,
     };
     const body: AlertRuleInput = simple
       ? {
           ...common,
-          service: service.trim(),
+          services: chosen,
           level: level as AlertRuleInput['level'],
           level_and_above: andAbove && level !== '' && level !== 'fatal',
           match_text: matchText.trim(),
@@ -123,7 +124,8 @@ export function AlertRuleForm({
   };
   const label: CSSProperties = { color: t.textDim, fontSize: 12 };
   const row: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' };
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const toggle = (id: string) => setChannelIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const toggleService = (s: string) => setPicked((p) => (p.includes(s) ? p.filter((x) => x !== s) : [...p, s]));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, backgroundColor: t.surfaceAlt, borderRadius: 10, borderWidth: 1, borderStyle: 'solid', borderColor: t.border }}>
@@ -141,15 +143,31 @@ export function AlertRuleForm({
 
       {simple ? (
         <>
-          <span style={label}>Service</span>
+          <span style={label}>Services (counted together)</span>
           {serviceNames.length > 0 ? (
-            <div style={row}>
-              {serviceNames.map((s) => (
-                <Chip key={s} label={s} accessibilityLabel={`Service ${s}`} selected={service === s} onPress={() => setService(s)} />
-              ))}
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                aria-label="Choose services"
+                aria-expanded={serviceOpen}
+                onClick={() => setServiceOpen((o) => !o)}
+                style={{ ...field, width: '100%', textAlign: 'left', cursor: 'pointer' }}
+              >
+                {picked.length === 0 ? 'Select services…' : picked.length <= 2 ? picked.join(', ') : `${picked.length} services selected`} ▾
+              </button>
+              {serviceOpen && (
+                <div style={{ ...field, marginTop: 4, maxHeight: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {serviceNames.map((s) => (
+                    <label key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                      <input type="checkbox" aria-label={`Service ${s}`} checked={picked.includes(s)} onChange={() => toggleService(s)} />
+                      {s}
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
-            <input aria-label="Service name" placeholder="Service name" value={service} onChange={(e) => setService(e.target.value)} autoCapitalize="none" style={{ ...field, width: '100%' }} />
+            <input aria-label="Service name" placeholder="Service name (comma separated for several)" value={serviceText} onChange={(e) => setServiceText(e.target.value)} autoCapitalize="none" style={{ ...field, width: '100%' }} />
           )}
           <span style={label}>Log level</span>
           <div style={row}>
@@ -190,11 +208,12 @@ export function AlertRuleForm({
 
       {simple && (
         <>
-          <span style={label}>Within</span>
+          <span style={label}>within the last</span>
           <div style={row}>
             {WINDOW_CHOICES.map((w) => (
               <Chip key={w} label={w} accessibilityLabel={`Window ${w}`} selected={windowText === w} onPress={() => setWindowText(w)} />
             ))}
+            <input aria-label="Window" placeholder="or e.g. 30m" value={windowText} onChange={(e) => setWindowText(e.target.value)} autoCapitalize="none" style={{ ...field, width: 110 }} />
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -233,20 +252,15 @@ export function AlertRuleForm({
 
       <div style={{ display: 'flex', gap: 8 }}>
         {[
-          { l: 'Window', v: windowText, set: setWindowText },
-          { l: 'For', v: forText, set: setForText },
-          { l: 'Cooldown', v: cooldown, set: setCooldown },
+          ...(simple ? [] : [{ l: 'Window', v: windowText, set: setWindowText, help: 'How far back each check looks, e.g. 5m' }]),
+          { l: 'For', v: forText, set: setForText, help: 'Must stay over the limit this long before alerting. 0s = alert right away' },
+          { l: 'Cooldown', v: cooldown, set: setCooldown, help: 'Wait at least this long between repeat alerts. 0s = no limit' },
         ].map((f) => (
           <div key={f.l} style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={label}>{f.l}</span>
             <input aria-label={f.l} value={f.v} onChange={(e) => f.set(e.target.value)} autoCapitalize="none" style={{ ...field, width: '100%' }} />
+            <span style={{ ...label, fontSize: 11 }}>{f.help}</span>
           </div>
-        ))}
-      </div>
-      <span style={label}>Severity</span>
-      <div style={row}>
-        {SEVERITIES.map((s) => (
-          <Chip key={s} label={s} accessibilityLabel={`Severity ${s}`} selected={severity === s} onPress={() => setSeverity(s)} />
         ))}
       </div>
       <span style={label}>Notify</span>
@@ -255,7 +269,7 @@ export function AlertRuleForm({
       ) : (
         <div style={row}>
           {channels.map((c) => (
-            <Chip key={c.id} label={c.name} accessibilityLabel={`Channel ${c.name}`} selected={picked.includes(c.id)} onPress={() => toggle(c.id)} />
+            <Chip key={c.id} label={c.name} accessibilityLabel={`Channel ${c.name}`} selected={channelIds.includes(c.id)} onPress={() => toggle(c.id)} />
           ))}
         </div>
       )}

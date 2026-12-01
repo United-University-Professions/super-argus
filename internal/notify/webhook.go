@@ -30,7 +30,6 @@ type Payload struct {
 	Status     string    `json:"status"` // firing | resolved | test
 	RuleID     string    `json:"rule_id"`
 	RuleName   string    `json:"rule_name"`
-	Severity   string    `json:"severity"`
 	Query      string    `json:"query"`
 	Comparator string    `json:"comparator"`
 	Threshold  float64   `json:"threshold"`

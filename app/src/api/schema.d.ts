@@ -930,23 +930,23 @@ export interface components {
             updated_at: string;
         };
         /**
-         * @description A rule is either structured or raw. Set `service` for a structured rule: the server
+         * @description A rule is either structured or raw. Set `services` for a structured rule: the server
          *     builds the metric query from service, level and the include/exclude text, counting
-         *     matching lines across the service in `window`, and `query` is ignored. Without `service`
+         *     matching lines across the services in `window`, and `query` is ignored. Without `services`
          *     the rule is a raw metric query and `query` and `comparator` are required.
          */
         AlertRuleInput: {
             name: string;
-            /** @description A metric query. Required unless service is set */
+            /** @description A metric query. Required unless services is set */
             query?: string;
             /**
-             * @description Required unless service is set, where it defaults to gte
+             * @description Required unless services is set, where it defaults to gte
              * @enum {string}
              */
             comparator?: "gt" | "gte" | "lt" | "lte" | "eq";
             threshold: number;
-            /** @description Service (value of the service label) to count lines for. Makes this a structured rule */
-            service?: string;
+            /** @description Services (values of the service label) to count lines for, summed together. Makes this a structured rule */
+            services?: string[];
             /**
              * @description Only count lines at this level. Empty counts every level
              * @enum {string}
@@ -977,11 +977,6 @@ export interface components {
              * @default 0s
              */
             cooldown: string;
-            /**
-             * @default warning
-             * @enum {string}
-             */
-            severity: "info" | "warning" | "critical";
             /** @default true */
             enabled: boolean;
             notify_channel_ids?: string[];
@@ -1006,7 +1001,7 @@ export interface components {
             comparator: "gt" | "gte" | "lt" | "lte" | "eq";
             threshold: number;
             /** @description Empty for a raw-query rule */
-            service: string;
+            services: string[];
             level: string;
             level_and_above: boolean;
             match_text: string;
@@ -1016,8 +1011,6 @@ export interface components {
             window: string;
             for_duration: string;
             cooldown: string;
-            /** @enum {string} */
-            severity: "info" | "warning" | "critical";
             enabled: boolean;
             notify_channel_ids: string[];
             state: components["schemas"]["AlertState"];

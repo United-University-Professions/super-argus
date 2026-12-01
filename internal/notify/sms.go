@@ -125,8 +125,8 @@ func (s *SMS) post(ctx context.Context, c *http.Client, target, sid, token strin
 }
 
 func smsBody(p Payload) string {
-	body := fmt.Sprintf("[Argus] %s %s: %s %s %v (value %v)",
-		strings.ToUpper(p.Status), p.Severity, p.RuleName, p.Comparator, p.Threshold, p.Value)
+	body := fmt.Sprintf("[Argus] %s: %s %s %v (value %v)",
+		strings.ToUpper(p.Status), p.RuleName, p.Comparator, p.Threshold, p.Value)
 	if p.Service != "" {
 		body += " [" + strings.TrimSpace(p.Service+" "+p.Level) + "]"
 	}

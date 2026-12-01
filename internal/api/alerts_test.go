@@ -61,7 +61,7 @@ func TestChannelsAndRulesAPI(t *testing.T) {
 	// Rules.
 	rule := map[string]any{
 		"name": "too many errors", "query": `count_over_time({service="api"}[5m])`,
-		"comparator": "gt", "threshold": 10, "for_duration": "2m", "severity": "critical",
+		"comparator": "gt", "threshold": 10, "for_duration": "2m",
 		"notify_channel_ids": []string{ch.ID},
 	}
 	require.Equal(t, 403, e.do("POST", "/api/v1/alert-rules", viewer, rule).Code)

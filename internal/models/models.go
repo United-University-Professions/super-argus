@@ -222,13 +222,12 @@ type AlertRule struct {
 	Window           string `gorm:"column:lookback"`
 	ForDuration      string `gorm:"column:for_duration"`
 	Cooldown         string
-	Severity         string
 	Enabled          bool
 	NotifyChannelIDs string `gorm:"column:notify_channel_ids"` // JSON array of channel ids
-	// Structured rule: when Service is set the server builds Query from these
+	// Structured rule: when Services is non-empty the server builds Query from these
 	// fields. Level is a canonical level (fatal, error, warning, info); with
 	// LevelAndAbove the rule counts that level and anything more severe.
-	Service       string
+	Services      string // JSON array of service names
 	Level         string
 	LevelAndAbove bool   `gorm:"column:level_and_above"`
 	MatchText     string `gorm:"column:match_text"`
