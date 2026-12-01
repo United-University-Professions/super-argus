@@ -28,8 +28,8 @@ type channelView struct {
 	URLHost    string    `json:"url_host,omitempty"`    // webhook
 	SMTPHost   string    `json:"smtp_host,omitempty"`   // email
 	AccountSID string    `json:"account_sid,omitempty"` // sms, masked after the first 4 characters
-	From       string    `json:"from,omitempty"`        // email, sms
-	To         []string  `json:"to,omitempty"`          // email, sms
+	From       string    `json:"from,omitempty"`        // email, sms, sendgrid
+	To         []string  `json:"to,omitempty"`          // email, sms, sendgrid
 	HasSecret  bool      `json:"has_secret"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
@@ -49,6 +49,12 @@ func viewChannel(c models.NotificationChannel) channelView {
 		if json.Unmarshal([]byte(c.Config), &cfg) == nil {
 			v.AccountSID, v.From, v.To = maskSecret(cfg.AccountSID), cfg.From, cfg.To
 			v.HasSecret = cfg.AuthTokenEnc != ""
+		}
+	case "sendgrid":
+		var cfg notify.SendGridConfig
+		if json.Unmarshal([]byte(c.Config), &cfg) == nil {
+			v.From, v.To = cfg.From, cfg.To
+			v.HasSecret = cfg.APIKeyEnc != ""
 		}
 	default: // "webhook"
 		var cfg notify.WebhookConfig
@@ -83,12 +89,13 @@ type channelInput struct {
 
 	AccountSID string `json:"account_sid"` // sms
 
-	From string   `json:"from"` // email, sms
-	To   []string `json:"to"`   // email, sms
+	From string   `json:"from"` // email, sms, sendgrid
+	To   []string `json:"to"`   // email, sms, sendgrid
 
 	// Secret is the one secret a channel type needs: the webhook signing
-	// secret, the SMTP password, or the Twilio auth token. nil keeps the
-	// existing secret on update (ignored on a type change); "" clears it.
+	// secret, the SMTP password, the Twilio auth token, or the SendGrid API
+	// key. nil keeps the existing secret on update (ignored on a type
+	// change); "" clears it.
 	Secret *string `json:"secret"`
 }
 
@@ -129,8 +136,10 @@ func (s *Server) buildConfig(in *channelInput, prevType, prev string) (string, e
 		return s.buildEmailConfig(in, sameType, prev)
 	case "sms":
 		return s.buildSMSConfig(in, sameType, prev)
+	case "sendgrid":
+		return s.buildSendGridConfig(in, sameType, prev)
 	default:
-		return "", errors.New("type must be webhook, email, or sms")
+		return "", errors.New("type must be webhook, email, sms, or sendgrid")
 	}
 }
 
@@ -245,6 +254,32 @@ func (s *Server) buildSMSConfig(in *channelInput, sameType bool, prev string) (s
 		return "", err
 	}
 	cfg.AuthTokenEnc = enc
+	b, _ := json.Marshal(cfg)
+	return string(b), nil
+}
+
+func (s *Server) buildSendGridConfig(in *channelInput, sameType bool, prev string) (string, error) {
+	var cfg notify.SendGridConfig
+	if sameType && prev != "" {
+		_ = json.Unmarshal([]byte(prev), &cfg)
+	}
+	if in.From != "" || cfg.From == "" {
+		if in.From == "" {
+			return "", errors.New("from is required")
+		}
+		cfg.From = in.From
+	}
+	if in.To != nil || len(cfg.To) == 0 {
+		if len(in.To) == 0 {
+			return "", errors.New("to is required")
+		}
+		cfg.To = in.To
+	}
+	enc, err := s.sealSecret(in, cfg.APIKeyEnc)
+	if err != nil {
+		return "", err
+	}
+	cfg.APIKeyEnc = enc
 	b, _ := json.Marshal(cfg)
 	return string(b), nil
 }

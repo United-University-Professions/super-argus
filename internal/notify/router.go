@@ -10,9 +10,10 @@ import (
 // Router dispatches Send to the sender matching ch.Type. It implements
 // Notifier so it can be wired in wherever a single Notifier was used before.
 type Router struct {
-	Webhook *Webhook
-	Email   *Email
-	SMS     *SMS
+	Webhook  *Webhook
+	Email    *Email
+	SMS      *SMS
+	SendGrid *SendGrid
 }
 
 // Send implements Notifier.
@@ -33,6 +34,11 @@ func (r *Router) Send(ctx context.Context, ch models.NotificationChannel, p Payl
 			return fmt.Errorf("notify: no sms sender configured")
 		}
 		return r.SMS.Send(ctx, ch, p)
+	case "sendgrid":
+		if r.SendGrid == nil {
+			return fmt.Errorf("notify: no sendgrid sender configured")
+		}
+		return r.SendGrid.Send(ctx, ch, p)
 	default:
 		return fmt.Errorf("notify: unknown channel type %q", ch.Type)
 	}

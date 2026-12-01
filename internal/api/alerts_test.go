@@ -156,6 +156,23 @@ func TestEmailAndSMSChannelsAPI(t *testing.T) {
 	require.Equal(t, "sms", sms.Type)
 	require.Equal(t, "AC12********", sms.AccountSID, "account SID is masked after 4 characters")
 	require.True(t, sms.HasSecret)
+
+	// SendGrid: missing from is rejected.
+	require.Equal(t, 400, e.do("POST", "/api/v1/channels", admin, map[string]any{
+		"name": "g", "type": "sendgrid", "to": []string{"oncall@example.com"},
+	}).Code)
+
+	rec = e.do("POST", "/api/v1/channels", admin, map[string]any{
+		"name": "ops-sendgrid", "type": "sendgrid", "from": "alerts@argus.local",
+		"to": []string{"oncall@example.com"}, "secret": "sg-api-key",
+	})
+	require.Equal(t, 201, rec.Code, rec.Body.String())
+	require.NotContains(t, rec.Body.String(), "sg-api-key")
+	sg := decodeBody[channelView](t, rec.Body.Bytes())
+	require.Equal(t, "sendgrid", sg.Type)
+	require.Equal(t, "alerts@argus.local", sg.From)
+	require.Equal(t, []string{"oncall@example.com"}, sg.To)
+	require.True(t, sg.HasSecret)
 }
 
 func TestChannelTestReportsFailure(t *testing.T) {

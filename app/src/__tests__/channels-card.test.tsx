@@ -17,6 +17,7 @@ const channels: Channel[] = [
   { id: 'w1', name: 'ops', type: 'webhook', url_host: 'h.io', has_secret: false, created_at: '', updated_at: '' },
   { id: 'e1', name: 'oncall', type: 'email', smtp_host: 'smtp.example.com', from: 'alerts@example.com', to: ['oncall@example.com'], has_secret: true, created_at: '', updated_at: '' },
   { id: 's1', name: 'sms-oncall', type: 'sms', account_sid: 'ACxxxx', from: '+15550000000', to: ['+15551111111'], has_secret: true, created_at: '', updated_at: '' },
+  { id: 'g1', name: 'sendgrid-oncall', type: 'sendgrid', from: 'alerts@argus.local', to: ['oncall@example.com'], has_secret: true, created_at: '', updated_at: '' },
 ];
 
 beforeEach(() => {
@@ -34,6 +35,7 @@ describe('ChannelsCard', () => {
     expect(await screen.findByText(/webhook · h\.io/)).toBeTruthy();
     expect(await screen.findByText(/email · smtp\.example\.com → alerts@example\.com/)).toBeTruthy();
     expect(await screen.findByText(/sms · ACxxxx → \+15550000000/)).toBeTruthy();
+    expect(await screen.findByText(/sendgrid · alerts@argus\.local/)).toBeTruthy();
   });
 
   it('shows only the fields for the selected channel type', async () => {
@@ -50,6 +52,12 @@ describe('ChannelsCard', () => {
 
     fireEvent.click(screen.getByLabelText('Channel type SMS'));
     expect(screen.getByLabelText('Twilio account SID')).toBeTruthy();
+    expect(screen.queryByLabelText('SMTP host')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Channel type SendGrid'));
+    expect(screen.getByLabelText('From address')).toBeTruthy();
+    expect(screen.getByLabelText('Recipients')).toBeTruthy();
+    expect(screen.queryByLabelText('Twilio account SID')).toBeNull();
     expect(screen.queryByLabelText('SMTP host')).toBeNull();
   });
 
@@ -105,6 +113,32 @@ describe('ChannelsCard', () => {
             account_sid: 'ACxxxx',
             from: '+15550000000',
             to: ['+15551111111', '+15552222222'],
+          },
+        }),
+      ),
+    );
+  });
+
+  it('submits a sendgrid channel with recipients split into a list', async () => {
+    const post = vi.spyOn(api, 'POST').mockResolvedValue({ data: channels[3], error: undefined, response: new Response() } as never);
+    render(withClient(<ChannelsCard />));
+    await screen.findByText(/webhook · h\.io/);
+
+    fireEvent.click(screen.getByLabelText('Channel type SendGrid'));
+    fireEvent.change(screen.getByLabelText('Channel name'), { target: { value: 'sendgrid-oncall' } });
+    fireEvent.change(screen.getByLabelText('From address'), { target: { value: 'alerts@argus.local' } });
+    fireEvent.change(screen.getByLabelText('Recipients'), { target: { value: 'oncall@example.com, lead@example.com' } });
+    fireEvent.click(screen.getByLabelText('Add channel'));
+
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/channels',
+        expect.objectContaining({
+          body: {
+            name: 'sendgrid-oncall',
+            type: 'sendgrid',
+            from: 'alerts@argus.local',
+            to: ['oncall@example.com', 'lead@example.com'],
           },
         }),
       ),
