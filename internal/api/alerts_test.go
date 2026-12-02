@@ -157,20 +157,26 @@ func TestEmailAndSMSChannelsAPI(t *testing.T) {
 	require.Equal(t, "AC12********", sms.AccountSID, "account SID is masked after 4 characters")
 	require.True(t, sms.HasSecret)
 
-	// SendGrid: missing from is rejected.
+	// SendGrid: a missing from or account SID is rejected.
 	require.Equal(t, 400, e.do("POST", "/api/v1/channels", admin, map[string]any{
-		"name": "g", "type": "sendgrid", "to": []string{"oncall@example.com"},
+		"name": "g", "type": "sendgrid", "account_sid": "AC1234567890", "to": []string{"oncall@example.com"},
+	}).Code)
+	require.Equal(t, 400, e.do("POST", "/api/v1/channels", admin, map[string]any{
+		"name": "g", "type": "sendgrid", "from": "alerts@argus.local", "to": []string{"oncall@example.com"},
 	}).Code)
 
 	rec = e.do("POST", "/api/v1/channels", admin, map[string]any{
-		"name": "ops-sendgrid", "type": "sendgrid", "from": "alerts@argus.local",
-		"to": []string{"oncall@example.com"}, "secret": "sg-api-key",
+		"name": "ops-sendgrid", "type": "sendgrid", "account_sid": "AC1234567890", "from": "alerts@argus.local",
+		"from_name": "Argus", "to": []string{"oncall@example.com"}, "secret": "the-auth-token",
 	})
 	require.Equal(t, 201, rec.Code, rec.Body.String())
-	require.NotContains(t, rec.Body.String(), "sg-api-key")
+	require.NotContains(t, rec.Body.String(), "the-auth-token")
+	require.NotContains(t, rec.Body.String(), "AC1234567890", "account SID is masked")
 	sg := decodeBody[channelView](t, rec.Body.Bytes())
 	require.Equal(t, "sendgrid", sg.Type)
+	require.Equal(t, "AC12********", sg.AccountSID)
 	require.Equal(t, "alerts@argus.local", sg.From)
+	require.Equal(t, "Argus", sg.FromName)
 	require.Equal(t, []string{"oncall@example.com"}, sg.To)
 	require.True(t, sg.HasSecret)
 }

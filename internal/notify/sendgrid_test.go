@@ -12,21 +12,22 @@ import (
 )
 
 func sendGridChannel(t *testing.T, s *Sealer, to ...string) models.NotificationChannel {
-	cfg := SendGridConfig{From: "alerts@argus.local", To: to}
-	enc, err := s.Seal("sg-api-key")
+	cfg := SendGridConfig{AccountSID: "AC123", From: "alerts@argus.local", FromName: "Argus", To: to}
+	enc, err := s.Seal("the-auth-token")
 	require.NoError(t, err)
-	cfg.APIKeyEnc = enc
+	cfg.AuthTokenEnc = enc
 	b, _ := json.Marshal(cfg)
 	return models.NotificationChannel{Name: "c", Type: "sendgrid", Config: string(b)}
 }
 
 func TestSendGridSendsOneRequestForAllRecipients(t *testing.T) {
-	var gotAuth string
+	var gotUser, gotPass, gotPath string
 	var calls int
 	var msg sendGridMessage
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		gotAuth = r.Header.Get("Authorization")
+		gotUser, gotPass, _ = r.BasicAuth()
+		gotPath = r.URL.Path
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&msg))
 		w.WriteHeader(http.StatusAccepted)
 	}))
@@ -37,10 +38,13 @@ func TestSendGridSendsOneRequestForAllRecipients(t *testing.T) {
 	ch := sendGridChannel(t, s, "oncall@example.com", "lead@example.com")
 	require.NoError(t, sg.Send(t.Context(), ch, Payload{Status: "firing", RuleName: "disk-full"}))
 	require.Equal(t, 1, calls, "one request covers every recipient")
-	require.Equal(t, "Bearer sg-api-key", gotAuth)
-	require.Equal(t, "alerts@argus.local", msg.From.Email)
-	require.Len(t, msg.Personalizations, 1)
-	require.ElementsMatch(t, []sendGridAddress{{Email: "oncall@example.com"}, {Email: "lead@example.com"}}, msg.Personalizations[0].To)
+	require.Equal(t, "/v1/Emails", gotPath)
+	require.Equal(t, "AC123", gotUser, "Account SID is the basic-auth user")
+	require.Equal(t, "the-auth-token", gotPass, "auth token is the basic-auth password")
+	require.Equal(t, sendGridAddress{Address: "alerts@argus.local", Name: "Argus"}, msg.From)
+	require.ElementsMatch(t, []sendGridAddress{{Address: "oncall@example.com"}, {Address: "lead@example.com"}}, msg.To)
+	require.Equal(t, "[Argus] FIRING: disk-full", msg.Content.Subject)
+	require.Contains(t, msg.Content.HTML, "Rule: disk-full")
 }
 
 func TestSendGridRetriesThenGivesUp(t *testing.T) {
@@ -62,6 +66,24 @@ func TestSendGridRetriesThenGivesUp(t *testing.T) {
 	calls, status = 0, http.StatusBadRequest
 	require.Error(t, sg.Send(t.Context(), ch, Payload{}))
 	require.Equal(t, 1, calls, "4xx is not retried")
+}
+
+func TestSendGridHTMLEscapesLogLines(t *testing.T) {
+	h := sendGridHTML("panic: <script>alert(1)</script> & more\nsecond line")
+	require.NotContains(t, h, "<script>")
+	require.Contains(t, h, "&lt;script&gt;")
+	require.Contains(t, h, "&amp; more\nsecond line")
+}
+
+func TestSendGridNeedsAccountSID(t *testing.T) {
+	s := NewSealer("k")
+	ch := sendGridChannel(t, s, "oncall@example.com")
+	var cfg SendGridConfig
+	require.NoError(t, json.Unmarshal([]byte(ch.Config), &cfg))
+	cfg.AccountSID = ""
+	b, _ := json.Marshal(cfg)
+	ch.Config = string(b)
+	require.Error(t, (&SendGrid{Sealer: s}).Send(t.Context(), ch, Payload{}))
 }
 
 func TestSendGridBodyIncludesServiceLevelAndLogs(t *testing.T) {

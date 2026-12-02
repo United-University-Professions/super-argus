@@ -27,7 +27,8 @@ type channelView struct {
 	Type       string    `json:"type"`
 	URLHost    string    `json:"url_host,omitempty"`    // webhook
 	SMTPHost   string    `json:"smtp_host,omitempty"`   // email
-	AccountSID string    `json:"account_sid,omitempty"` // sms, masked after the first 4 characters
+	AccountSID string    `json:"account_sid,omitempty"` // sms, sendgrid, masked after the first 4 characters
+	FromName   string    `json:"from_name,omitempty"`   // sendgrid
 	From       string    `json:"from,omitempty"`        // email, sms, sendgrid
 	To         []string  `json:"to,omitempty"`          // email, sms, sendgrid
 	HasSecret  bool      `json:"has_secret"`
@@ -53,8 +54,8 @@ func viewChannel(c models.NotificationChannel) channelView {
 	case "sendgrid":
 		var cfg notify.SendGridConfig
 		if json.Unmarshal([]byte(c.Config), &cfg) == nil {
-			v.From, v.To = cfg.From, cfg.To
-			v.HasSecret = cfg.APIKeyEnc != ""
+			v.AccountSID, v.From, v.FromName, v.To = maskSecret(cfg.AccountSID), cfg.From, cfg.FromName, cfg.To
+			v.HasSecret = cfg.AuthTokenEnc != ""
 		}
 	default: // "webhook"
 		var cfg notify.WebhookConfig
@@ -87,14 +88,15 @@ type channelInput struct {
 	SMTPPort int    `json:"smtp_port"` // email
 	Username string `json:"username"`  // email
 
-	AccountSID string `json:"account_sid"` // sms
+	AccountSID string `json:"account_sid"` // sms, sendgrid
+	FromName   string `json:"from_name"`   // sendgrid
 
 	From string   `json:"from"` // email, sms, sendgrid
 	To   []string `json:"to"`   // email, sms, sendgrid
 
 	// Secret is the one secret a channel type needs: the webhook signing
-	// secret, the SMTP password, the Twilio auth token, or the SendGrid API
-	// key. nil keeps the existing secret on update (ignored on a type
+	// secret, the SMTP password, the Twilio auth token (sms and sendgrid).
+	// nil keeps the existing secret on update (ignored on a type
 	// change); "" clears it.
 	Secret *string `json:"secret"`
 }
@@ -263,6 +265,15 @@ func (s *Server) buildSendGridConfig(in *channelInput, sameType bool, prev strin
 	if sameType && prev != "" {
 		_ = json.Unmarshal([]byte(prev), &cfg)
 	}
+	if in.AccountSID != "" || cfg.AccountSID == "" {
+		if in.AccountSID == "" {
+			return "", errors.New("account_sid is required")
+		}
+		cfg.AccountSID = in.AccountSID
+	}
+	if in.FromName != "" {
+		cfg.FromName = in.FromName
+	}
 	if in.From != "" || cfg.From == "" {
 		if in.From == "" {
 			return "", errors.New("from is required")
@@ -275,11 +286,11 @@ func (s *Server) buildSendGridConfig(in *channelInput, sameType bool, prev strin
 		}
 		cfg.To = in.To
 	}
-	enc, err := s.sealSecret(in, cfg.APIKeyEnc)
+	enc, err := s.sealSecret(in, cfg.AuthTokenEnc)
 	if err != nil {
 		return "", err
 	}
-	cfg.APIKeyEnc = enc
+	cfg.AuthTokenEnc = enc
 	b, _ := json.Marshal(cfg)
 	return string(b), nil
 }
