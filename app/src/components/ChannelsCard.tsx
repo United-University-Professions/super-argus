@@ -28,7 +28,7 @@ function summarize(c: Channel): string {
     case 'sms':
       return `sms · ${c.account_sid ?? ''} → ${c.from ?? ''}`;
     case 'sendgrid':
-      return `sendgrid · ${c.from ?? ''}`;
+      return `sendgrid · ${c.account_sid ?? ''} → ${c.from ?? ''}`;
     default:
       return `webhook · ${c.url_host ?? ''}`;
   }
@@ -49,6 +49,7 @@ export function ChannelsCard() {
   const [username, setUsername] = useState('');
   const [accountSid, setAccountSid] = useState('');
   const [from, setFrom] = useState('');
+  const [fromName, setFromName] = useState('');
   const [to, setTo] = useState('');
   const [secret, setSecret] = useState('');
   const [clearSecret, setClearSecret] = useState(false);
@@ -58,7 +59,7 @@ export function ChannelsCard() {
   const reset = () => {
     setEditing(null); setType('webhook');
     setName(''); setUrl(''); setSmtpHost(''); setSmtpPort(''); setUsername('');
-    setAccountSid(''); setFrom(''); setTo(''); setSecret(''); setClearSecret(false);
+    setAccountSid(''); setFrom(''); setFromName(''); setTo(''); setSecret(''); setClearSecret(false);
   };
 
   /** Load a channel into the form. Anything the API does not return (URL, port, username,
@@ -71,6 +72,7 @@ export function ChannelsCard() {
     setName(c.name);
     setSmtpHost(c.smtp_host ?? '');
     setFrom(c.from ?? '');
+    setFromName(c.from_name ?? '');
     setTo((c.to ?? []).join(', '));
   };
 
@@ -107,10 +109,14 @@ export function ChannelsCard() {
         from: from.trim(), to: recipients, ...secretField,
       };
     } else {
+      if (creating && !accountSid.trim()) return setError('Account SID is required');
       if (!from.trim()) return setError('From address is required');
       const recipients = toList(to);
       if (recipients.length === 0) return setError('At least one recipient is required');
-      body = { name: name.trim(), type: 'sendgrid', from: from.trim(), to: recipients, ...secretField };
+      body = {
+        name: name.trim(), type: 'sendgrid', ...(accountSid.trim() ? { account_sid: accountSid.trim() } : {}),
+        from: from.trim(), ...(fromName.trim() ? { from_name: fromName.trim() } : {}), to: recipients, ...secretField,
+      };
     }
 
     const handlers = { onSuccess: reset, onError: (e: unknown) => setError(errorMessage(e, creating ? 'Could not add the channel' : 'Could not save the channel')) };
@@ -129,7 +135,7 @@ export function ChannelsCard() {
   };
   const hint: CSSProperties = { color: t.textDim, fontSize: 12 };
   const keep = editing ? ' (leave blank to keep)' : '';
-  const secretWhat = type === 'webhook' ? 'signing secret' : type === 'email' ? 'SMTP password' : type === 'sms' ? 'auth token' : 'SendGrid API key';
+  const secretWhat = type === 'webhook' ? 'signing secret' : type === 'email' ? 'SMTP password' : type === 'sms' ? 'auth token' : 'Twilio auth token';
   return (
     <Card style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <span style={{ color: t.text, fontSize: 16, fontWeight: 700 }}>Notification channels</span>
@@ -207,6 +213,8 @@ export function ChannelsCard() {
 
       {type === 'sendgrid' && (
         <>
+          <input aria-label="Twilio account SID" placeholder={editing ? `Account SID (keep ${editing.account_sid ?? 'current'})` : 'ACxxxxxxxxxxxxxxxx'} value={accountSid} onChange={(e) => setAccountSid(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
+          <input aria-label="From name" placeholder="Sender name (optional)" value={fromName} onChange={(e) => setFromName(e.target.value)} style={field} />
           <input aria-label="From address" placeholder="alerts@example.com" value={from} onChange={(e) => setFrom(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
           <input aria-label="Recipients" placeholder="oncall@example.com, lead@example.com" value={to} onChange={(e) => setTo(e.target.value)} autoCapitalize="none" autoCorrect="off" style={field} />
         </>

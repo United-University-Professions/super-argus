@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/http"
 	"strings"
 	"time"
@@ -14,72 +15,75 @@ import (
 )
 
 // SendGridConfig is the JSON stored in NotificationChannel.Config for type
-// "sendgrid". APIKeyEnc is the Sealer-encrypted SendGrid API key.
+// "sendgrid". Like the UUP services' mailer, it signs in to Twilio's Email API
+// with the Twilio Account SID and Auth Token (AuthTokenEnc is the
+// Sealer-encrypted token).
 type SendGridConfig struct {
-	APIKeyEnc string   `json:"api_key_enc,omitempty"`
-	From      string   `json:"from"`
-	To        []string `json:"to"`
+	AccountSID   string   `json:"account_sid"`
+	AuthTokenEnc string   `json:"auth_token_enc,omitempty"`
+	From         string   `json:"from"`
+	FromName     string   `json:"from_name,omitempty"`
+	To           []string `json:"to"`
 }
 
-// SendGrid delivers payloads as email via SendGrid's Mail Send REST API
-// (https://docs.sendgrid.com/api-reference/mail-send/mail-send), one request
-// addressed to every recipient. 5xx, 429 and network errors are retried;
-// other 4xx responses fail immediately, same policy as Webhook and SMS.
+// SendGrid delivers payloads as email through Twilio's Email API
+// (POST https://comms.twilio.com/v1/Emails, HTTP Basic auth with the Account
+// SID and Auth Token), one request addressed to every recipient. 5xx, 429 and
+// network errors are retried; other 4xx responses fail immediately, same
+// policy as Webhook and SMS.
 type SendGrid struct {
 	Client   *http.Client
 	Sealer   *Sealer
 	Attempts int                 // default 3
 	Backoff  time.Duration       // first delay, doubled each retry; default 1s
 	Sleep    func(time.Duration) // injectable for tests
-	BaseURL  string              // injectable for tests; defaults to the real SendGrid API
+	BaseURL  string              // injectable for tests; defaults to the real Twilio Email API
 }
 
-const sendGridBaseURL = "https://api.sendgrid.com"
+const sendGridBaseURL = "https://comms.twilio.com"
 
 type sendGridAddress struct {
-	Email string `json:"email"`
-}
-
-type sendGridPersonalization struct {
-	To []sendGridAddress `json:"to"`
+	Address string `json:"address"`
+	Name    string `json:"name,omitempty"`
 }
 
 type sendGridContent struct {
-	Type  string `json:"type"`
-	Value string `json:"value"`
+	Subject string `json:"subject"`
+	HTML    string `json:"html"`
 }
 
 type sendGridMessage struct {
-	Personalizations []sendGridPersonalization `json:"personalizations"`
-	From             sendGridAddress           `json:"from"`
-	Subject          string                    `json:"subject"`
-	Content          []sendGridContent         `json:"content"`
+	From    sendGridAddress   `json:"from"`
+	To      []sendGridAddress `json:"to"`
+	Content sendGridContent   `json:"content"`
 }
 
 // Send implements Notifier.
 func (g *SendGrid) Send(ctx context.Context, ch models.NotificationChannel, p Payload) error {
 	var cfg SendGridConfig
-	if err := json.Unmarshal([]byte(ch.Config), &cfg); err != nil || cfg.From == "" || len(cfg.To) == 0 {
+	if err := json.Unmarshal([]byte(ch.Config), &cfg); err != nil || cfg.AccountSID == "" || cfg.From == "" || len(cfg.To) == 0 {
 		return errors.New("channel has no valid sendgrid config")
 	}
-	var apiKey string
-	if cfg.APIKeyEnc != "" && g.Sealer != nil {
-		k, err := g.Sealer.Open(cfg.APIKeyEnc)
+	var authToken string
+	if cfg.AuthTokenEnc != "" && g.Sealer != nil {
+		k, err := g.Sealer.Open(cfg.AuthTokenEnc)
 		if err != nil {
 			return errors.New("cannot decrypt channel secret")
 		}
-		apiKey = k
+		authToken = k
 	}
 
 	to := make([]sendGridAddress, len(cfg.To))
 	for i, addr := range cfg.To {
-		to[i] = sendGridAddress{Email: addr}
+		to[i] = sendGridAddress{Address: addr}
 	}
 	msg := sendGridMessage{
-		Personalizations: []sendGridPersonalization{{To: to}},
-		From:             sendGridAddress{Email: cfg.From},
-		Subject:          fmt.Sprintf("[Argus] %s: %s", strings.ToUpper(p.Status), p.RuleName),
-		Content:          []sendGridContent{{Type: "text/plain", Value: sendGridBody(p)}},
+		From: sendGridAddress{Address: cfg.From, Name: cfg.FromName},
+		To:   to,
+		Content: sendGridContent{
+			Subject: fmt.Sprintf("[Argus] %s: %s", strings.ToUpper(p.Status), p.RuleName),
+			HTML:    sendGridHTML(sendGridBody(p)),
+		},
 	}
 	body, err := json.Marshal(msg)
 	if err != nil {
@@ -90,7 +94,7 @@ func (g *SendGrid) Send(ctx context.Context, ch models.NotificationChannel, p Pa
 	if base == "" {
 		base = sendGridBaseURL
 	}
-	target := base + "/v3/mail/send"
+	target := base + "/v1/Emails"
 
 	attempts, backoff, sleep := g.Attempts, g.Backoff, g.Sleep
 	if attempts <= 0 {
@@ -115,7 +119,7 @@ func (g *SendGrid) Send(ctx context.Context, ch models.NotificationChannel, p Pa
 				return ctx.Err()
 			}
 		}
-		retry, err := g.post(ctx, client, target, apiKey, body)
+		retry, err := g.post(ctx, client, target, cfg.AccountSID, authToken, body)
 		if err == nil {
 			return nil
 		}
@@ -127,13 +131,13 @@ func (g *SendGrid) Send(ctx context.Context, ch models.NotificationChannel, p Pa
 	return lastErr
 }
 
-func (g *SendGrid) post(ctx context.Context, c *http.Client, target, apiKey string, body []byte) (retry bool, err error) {
+func (g *SendGrid) post(ctx context.Context, c *http.Client, target, accountSID, authToken string, body []byte) (retry bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
 	if err != nil {
 		return false, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+apiKey)
+	req.SetBasicAuth(accountSID, authToken)
 	resp, err := c.Do(req)
 	if err != nil {
 		return true, err
@@ -143,10 +147,16 @@ func (g *SendGrid) post(ctx context.Context, c *http.Client, target, apiKey stri
 	case resp.StatusCode/100 == 2:
 		return false, nil
 	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
-		return true, fmt.Errorf("sendgrid returned %d", resp.StatusCode)
+		return true, fmt.Errorf("twilio email returned %d", resp.StatusCode)
 	default:
-		return false, fmt.Errorf("sendgrid returned %d", resp.StatusCode)
+		return false, fmt.Errorf("twilio email returned %d", resp.StatusCode)
 	}
+}
+
+// sendGridHTML wraps the plain-text body for the API's html field, keeping its
+// line breaks and column alignment and escaping anything a log line contains.
+func sendGridHTML(text string) string {
+	return `<pre style="font-family:Menlo,Consolas,monospace;font-size:13px;white-space:pre-wrap">` + html.EscapeString(text) + `</pre>`
 }
 
 func sendGridBody(p Payload) string {

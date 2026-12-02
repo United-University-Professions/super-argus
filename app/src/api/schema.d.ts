@@ -899,8 +899,10 @@ export interface components {
             smtp_port?: number;
             /** @description For type email */
             username?: string;
-            /** @description For type sms */
+            /** @description For type sms or sendgrid */
             account_sid?: string;
+            /** @description For type sendgrid */
+            from_name?: string;
             /** @description For type email */
             from?: string;
             /** @description For type email, sms, or sendgrid, the recipient addresses or phone numbers; required on create */
@@ -917,8 +919,10 @@ export interface components {
             url_host?: string;
             /** @description Present for type email */
             smtp_host?: string;
-            /** @description Present for type sms */
+            /** @description Present for type sms or sendgrid */
             account_sid?: string;
+            /** @description Present for type sendgrid */
+            from_name?: string;
             /** @description Present for type email */
             from?: string;
             /** @description Present for type email, sms, or sendgrid */
