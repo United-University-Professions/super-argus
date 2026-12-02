@@ -66,7 +66,7 @@ func (e *Email) Send(ctx context.Context, ch models.NotificationChannel, p Paylo
 			}
 			password = pw
 		}
-		auth = smtp.PlainAuth("", cfg.Username, password, cfg.SMTPHost)
+		auth = newSMTPAuth(cfg.SMTPHost, cfg.Username, password)
 	}
 	msg := buildEmailMessage(cfg.From, cfg.To, p)
 
