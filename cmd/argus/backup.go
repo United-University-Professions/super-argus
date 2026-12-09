@@ -29,6 +29,14 @@ const usage = `usage: argus [command]
                      flags: -url, -label L, -rate-limit N
   apikey revoke <id>              revoke a key
                      flags: -url, -yes
+  channel list|create|update|delete|test
+                     manage notification channels (admin to write, editor to
+                     list; ARGUS_EMAIL/ARGUS_PASSWORD, ARGUS_URL); run
+                     "argus channel" with no subcommand for flags
+  alert list|get|create|update|delete|events
+                     manage alert rules (editor to write, viewer to read;
+                     ARGUS_EMAIL/ARGUS_PASSWORD, ARGUS_URL); run "argus
+                     alert" with no subcommand for flags
 `
 
 // runCommand runs a subcommand and returns the process exit code.
@@ -42,6 +50,10 @@ func runCommand(name string, args []string, log *slog.Logger) int {
 		return runRestart(args, log)
 	case "apikey":
 		return runApikey(args, log)
+	case "channel":
+		return runChannel(args, log)
+	case "alert":
+		return runAlert(args, log)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return 0
