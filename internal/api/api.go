@@ -131,14 +131,19 @@ func NewRouter(s *Server) http.Handler {
 				r.Get("/api-keys", s.listAPIKeys)
 				r.Post("/api-keys", s.createAPIKey)
 				r.Delete("/api-keys/{id}", s.revokeAPIKey)
-				r.Post("/channels", s.createChannel)
-				r.Put("/channels/{id}", s.updateChannel)
-				r.Delete("/channels/{id}", s.deleteChannel)
-				r.Post("/channels/{id}/test", s.testChannel)
 				r.Post("/services/{name}/restart", s.requestRestart)
 				r.Get("/services/{name}/restart-targets", s.restartTargets)
 				r.Get("/actions", s.listActions)
 				r.Get("/actions/{id}", s.getAction)
+			})
+			// Channel writes: a human admin session, or a non-root API key
+			// scoped to editor (see RequireAdminOrAPIKeyEditor).
+			r.Group(func(r chi.Router) {
+				r.Use(RequireAdminOrAPIKeyEditor)
+				r.Post("/channels", s.createChannel)
+				r.Put("/channels/{id}", s.updateChannel)
+				r.Delete("/channels/{id}", s.deleteChannel)
+				r.Post("/channels/{id}/test", s.testChannel)
 			})
 		})
 	})

@@ -23,11 +23,14 @@ import (
 // shape as apikeyClient/channelClient -- there's no other caller yet to
 // justify sharing one.
 type alertClient struct {
-	base  string
-	http  *http.Client
-	in    io.Reader
-	out   io.Writer
-	token string
+	base string
+	http *http.Client
+	in   io.Reader
+	out  io.Writer
+	// token is a bearer access token from login; apiKey, when set, is sent
+	// as X-Argus-Key instead and login becomes a no-op.
+	token  string
+	apiKey string
 }
 
 // alertRuleInput mirrors internal/api/alerts.go's alertRuleInput: the one
@@ -102,7 +105,10 @@ func (c *alertClient) do(ctx context.Context, method, path string, in, out any) 
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.token != "" {
+	switch {
+	case c.apiKey != "":
+		req.Header.Set("X-Argus-Key", c.apiKey)
+	case c.token != "":
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	resp, err := c.http.Do(req)
@@ -126,7 +132,12 @@ func (c *alertClient) do(ctx context.Context, method, path string, in, out any) 
 	return nil
 }
 
+// login is a no-op when the client has an API key: it already authenticates
+// every request with X-Argus-Key instead of a bearer token.
 func (c *alertClient) login(ctx context.Context, email, password string) error {
+	if c.apiKey != "" {
+		return nil
+	}
 	var tok struct {
 		AccessToken string `json:"access_token"`
 	}
@@ -291,10 +302,19 @@ func printEventTable(out io.Writer, evs []alertEventView) {
 	}
 }
 
+// alertAdminClient builds a client authenticated either by ARGUS_API_KEY (a
+// viewer/editor-role API key, sent as X-Argus-Key, no login needed) or by
+// ARGUS_EMAIL/ARGUS_PASSWORD (a human login). When an API key is set, the
+// returned email/password are non-empty sentinels so callers' usual
+// "both must be set" check still passes; login() then no-ops.
 func alertAdminClient(url string) (*alertClient, string, string) {
-	email, pw := os.Getenv("ARGUS_EMAIL"), os.Getenv("ARGUS_PASSWORD")
-	return &alertClient{base: strings.TrimRight(url, "/"), http: &http.Client{Timeout: 30 * time.Second},
-		in: os.Stdin, out: os.Stdout}, email, pw
+	c := &alertClient{base: strings.TrimRight(url, "/"), http: &http.Client{Timeout: 30 * time.Second},
+		in: os.Stdin, out: os.Stdout}
+	if key := os.Getenv("ARGUS_API_KEY"); key != "" {
+		c.apiKey = key
+		return c, "api-key", "api-key"
+	}
+	return c, os.Getenv("ARGUS_EMAIL"), os.Getenv("ARGUS_PASSWORD")
 }
 
 const alertUsage = `usage: argus alert list
@@ -424,7 +444,7 @@ func runAlert(args []string, log *slog.Logger) int {
 		}
 		c, email, pw := alertAdminClient(*srv)
 		if email == "" || pw == "" {
-			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD")
+			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD, or ARGUS_API_KEY")
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -448,7 +468,7 @@ func runAlert(args []string, log *slog.Logger) int {
 		}
 		c, email, pw := alertAdminClient(*srv)
 		if email == "" || pw == "" {
-			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD")
+			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD, or ARGUS_API_KEY")
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -473,7 +493,7 @@ func runAlert(args []string, log *slog.Logger) int {
 		}
 		c, email, pw := alertAdminClient(*srv)
 		if email == "" || pw == "" {
-			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD")
+			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD, or ARGUS_API_KEY")
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -506,7 +526,7 @@ func runAlert(args []string, log *slog.Logger) int {
 		}
 		c, email, pw := alertAdminClient(*srv)
 		if email == "" || pw == "" {
-			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD")
+			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD, or ARGUS_API_KEY")
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -553,7 +573,7 @@ func runAlert(args []string, log *slog.Logger) int {
 		}
 		c, email, pw := alertAdminClient(*srv)
 		if email == "" || pw == "" {
-			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD")
+			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD, or ARGUS_API_KEY")
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -577,7 +597,7 @@ func runAlert(args []string, log *slog.Logger) int {
 		}
 		c, email, pw := alertAdminClient(*srv)
 		if email == "" || pw == "" {
-			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD")
+			fmt.Fprintln(os.Stderr, "argus alert: set ARGUS_EMAIL and ARGUS_PASSWORD, or ARGUS_API_KEY")
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

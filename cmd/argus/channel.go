@@ -21,11 +21,16 @@ import (
 // channelClient talks to a running Argus server as an admin user, same shape
 // as apikeyClient -- there's no other caller yet to justify sharing one.
 type channelClient struct {
-	base  string
-	http  *http.Client
-	in    io.Reader
-	out   io.Writer
-	token string
+	base string
+	http *http.Client
+	in   io.Reader
+	out  io.Writer
+	// token is a bearer access token from login; apiKey, when set, is sent
+	// as X-Argus-Key instead and login becomes a no-op. An editor-role API
+	// key (see "argus apikey create -role editor") can manage channels and
+	// alert rules without ever needing ARGUS_EMAIL/ARGUS_PASSWORD.
+	token  string
+	apiKey string
 }
 
 type channelView struct {
@@ -75,7 +80,10 @@ func (c *channelClient) do(ctx context.Context, method, path string, in, out any
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if c.token != "" {
+	switch {
+	case c.apiKey != "":
+		req.Header.Set("X-Argus-Key", c.apiKey)
+	case c.token != "":
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	resp, err := c.http.Do(req)
@@ -99,7 +107,12 @@ func (c *channelClient) do(ctx context.Context, method, path string, in, out any
 	return nil
 }
 
+// login is a no-op when the client has an API key: it already authenticates
+// every request with X-Argus-Key instead of a bearer token.
 func (c *channelClient) login(ctx context.Context, email, password string) error {
+	if c.apiKey != "" {
+		return nil
+	}
 	var tok struct {
 		AccessToken string `json:"access_token"`
 	}
@@ -224,10 +237,19 @@ func readSecret(in io.Reader, v string) (string, error) {
 	return strings.TrimRight(line, "\r\n"), nil
 }
 
+// channelAdminClient builds a client authenticated either by ARGUS_API_KEY
+// (an editor-role API key, sent as X-Argus-Key, no login needed) or by
+// ARGUS_EMAIL/ARGUS_PASSWORD (a human login). When an API key is set, the
+// returned email/password are non-empty sentinels so callers' usual
+// "both must be set" check still passes; login() then no-ops.
 func channelAdminClient(url string) (*channelClient, string, string) {
-	email, pw := os.Getenv("ARGUS_EMAIL"), os.Getenv("ARGUS_PASSWORD")
-	return &channelClient{base: strings.TrimRight(url, "/"), http: &http.Client{Timeout: 30 * time.Second},
-		in: os.Stdin, out: os.Stdout}, email, pw
+	c := &channelClient{base: strings.TrimRight(url, "/"), http: &http.Client{Timeout: 30 * time.Second},
+		in: os.Stdin, out: os.Stdout}
+	if key := os.Getenv("ARGUS_API_KEY"); key != "" {
+		c.apiKey = key
+		return c, "api-key", "api-key"
+	}
+	return c, os.Getenv("ARGUS_EMAIL"), os.Getenv("ARGUS_PASSWORD")
 }
 
 const channelUsage = `usage: argus channel list
@@ -341,7 +363,7 @@ func runChannel(args []string, log *slog.Logger) int {
 		}
 		c, email, pw := channelAdminClient(*srv)
 		if email == "" || pw == "" {
-			fmt.Fprintln(os.Stderr, "argus channel: set ARGUS_EMAIL and ARGUS_PASSWORD")
+			fmt.Fprintln(os.Stderr, "argus channel: set ARGUS_EMAIL and ARGUS_PASSWORD, or ARGUS_API_KEY")
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -366,7 +388,7 @@ func runChannel(args []string, log *slog.Logger) int {
 		}
 		c, email, pw := channelAdminClient(*srv)
 		if email == "" || pw == "" {
-			fmt.Fprintln(os.Stderr, "argus channel: set ARGUS_EMAIL and ARGUS_PASSWORD")
+			fmt.Fprintln(os.Stderr, "argus channel: set ARGUS_EMAIL and ARGUS_PASSWORD, or ARGUS_API_KEY")
 			return 2
 		}
 		in := channelInput{Name: fs.Arg(0), Type: *cf.typ}
@@ -402,7 +424,7 @@ func runChannel(args []string, log *slog.Logger) int {
 		}
 		c, email, pw := channelAdminClient(*srv)
 		if email == "" || pw == "" {
-			fmt.Fprintln(os.Stderr, "argus channel: set ARGUS_EMAIL and ARGUS_PASSWORD")
+			fmt.Fprintln(os.Stderr, "argus channel: set ARGUS_EMAIL and ARGUS_PASSWORD, or ARGUS_API_KEY")
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -439,7 +461,7 @@ func runChannel(args []string, log *slog.Logger) int {
 		}
 		c, email, pw := channelAdminClient(*srv)
 		if email == "" || pw == "" {
-			fmt.Fprintln(os.Stderr, "argus channel: set ARGUS_EMAIL and ARGUS_PASSWORD")
+			fmt.Fprintln(os.Stderr, "argus channel: set ARGUS_EMAIL and ARGUS_PASSWORD, or ARGUS_API_KEY")
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -462,7 +484,7 @@ func runChannel(args []string, log *slog.Logger) int {
 		}
 		c, email, pw := channelAdminClient(*srv)
 		if email == "" || pw == "" {
-			fmt.Fprintln(os.Stderr, "argus channel: set ARGUS_EMAIL and ARGUS_PASSWORD")
+			fmt.Fprintln(os.Stderr, "argus channel: set ARGUS_EMAIL and ARGUS_PASSWORD, or ARGUS_API_KEY")
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

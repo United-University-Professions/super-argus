@@ -798,13 +798,14 @@ components:
         role: { type: string, enum: [viewer, editor, admin] }
     ApiKey:
       type: object
-      required: [id, name, key_prefix, label, rate_limit, created_at]
+      required: [id, name, key_prefix, label, rate_limit, role, created_at]
       properties:
         id: { type: string }
         name: { type: string }
         key_prefix: { type: string }
         label: { type: string }
         rate_limit: { type: integer }
+        role: { type: string, enum: ['', viewer, editor], description: 'Empty means ingest-only; viewer/editor can also call the management API (X-Argus-Key). Never admin.' }
         last_used_at: { type: string, format: date-time, nullable: true }
         revoked_at: { type: string, format: date-time, nullable: true }
         created_at: { type: string, format: date-time }
@@ -816,6 +817,7 @@ components:
         label: { type: string }
         rate_limit: { type: integer }
         allowed_labels: { type: object, additionalProperties: true }
+        role: { type: string, enum: ['', viewer, editor], description: 'Omit for an ingest-only key. editor also allows managing notification channels.' }
     CreatedApiKey:
       allOf:
         - { $ref: '#/components/schemas/ApiKey' }

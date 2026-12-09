@@ -26,17 +26,22 @@ const usage = `usage: argus [command]
                      flags: -url, -target N (when there are several), -yes
   apikey list                     list API keys (admin; ARGUS_EMAIL/ARGUS_PASSWORD)
   apikey create <name>            mint a key, printing the plaintext once
-                     flags: -url, -label L, -rate-limit N
+                     flags: -url, -label L, -rate-limit N, -role viewer|editor
+                     (role is optional and defaults to ingest-only; an
+                     editor-role key can also manage notification channels
+                     and alert rules via ARGUS_API_KEY below -- never admin)
   apikey revoke <id>              revoke a key
                      flags: -url, -yes
   channel list|create|update|delete|test
                      manage notification channels (admin to write, editor to
-                     list; ARGUS_EMAIL/ARGUS_PASSWORD, ARGUS_URL); run
-                     "argus channel" with no subcommand for flags
+                     list; ARGUS_EMAIL/ARGUS_PASSWORD or an editor-role
+                     ARGUS_API_KEY, ARGUS_URL); run "argus channel" with no
+                     subcommand for flags
   alert list|get|create|update|delete|events
                      manage alert rules (editor to write, viewer to read;
-                     ARGUS_EMAIL/ARGUS_PASSWORD, ARGUS_URL); run "argus
-                     alert" with no subcommand for flags
+                     ARGUS_EMAIL/ARGUS_PASSWORD or ARGUS_API_KEY,
+                     ARGUS_URL); run "argus alert" with no subcommand for
+                     flags
 `
 
 // runCommand runs a subcommand and returns the process exit code.

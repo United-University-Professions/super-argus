@@ -35,6 +35,7 @@ type apiKeyView struct {
 	KeyPrefix  string  `json:"key_prefix"`
 	Label      string  `json:"label"`
 	RateLimit  int     `json:"rate_limit"`
+	Role       string  `json:"role"`
 	LastUsedAt *string `json:"last_used_at"`
 	RevokedAt  *string `json:"revoked_at"`
 	CreatedAt  string  `json:"created_at"`
@@ -96,13 +97,16 @@ func (c *apikeyClient) list(ctx context.Context) ([]apiKeyView, error) {
 	return keys, nil
 }
 
-func (c *apikeyClient) create(ctx context.Context, name, label string, rateLimit int) (apiKeyView, string, error) {
+func (c *apikeyClient) create(ctx context.Context, name, label string, rateLimit int, role string) (apiKeyView, string, error) {
 	in := map[string]any{"name": name}
 	if label != "" {
 		in["label"] = label
 	}
 	if rateLimit > 0 {
 		in["rate_limit"] = rateLimit
+	}
+	if role != "" {
+		in["role"] = role
 	}
 	var out struct {
 		apiKeyView
@@ -139,8 +143,12 @@ func printKeyTable(out io.Writer, keys []apiKeyView) {
 		if k.LastUsedAt != nil {
 			lastUsed = "last used " + *k.LastUsedAt
 		}
-		fmt.Fprintf(out, "%s  %-24s %s…  %-8s rate=%d  %s  created %s\n",
-			k.ID, k.Name, k.KeyPrefix, status, k.RateLimit, lastUsed, k.CreatedAt)
+		role := k.Role
+		if role == "" {
+			role = "ingest-only"
+		}
+		fmt.Fprintf(out, "%s  %-24s %s…  %-8s rate=%d  role=%-10s %s  created %s\n",
+			k.ID, k.Name, k.KeyPrefix, status, k.RateLimit, role, lastUsed, k.CreatedAt)
 	}
 }
 
@@ -187,8 +195,13 @@ func runApikey(args []string, log *slog.Logger) int {
 	case "create":
 		label := fs.String("label", "", "optional label, e.g. a cluster or host name")
 		rateLimit := fs.Int("rate-limit", 0, "optional lines/sec rate limit (0 = server default)")
+		role := fs.String("role", "", "optional management-API role: viewer or editor (default: ingest-only, no management access). editor can also manage notification channels and alert rules via X-Argus-Key.")
 		if err := fs.Parse(rest); err != nil || fs.NArg() != 1 {
-			fmt.Fprintln(os.Stderr, "usage: argus apikey create <name> [-label L] [-rate-limit N]")
+			fmt.Fprintln(os.Stderr, "usage: argus apikey create <name> [-label L] [-rate-limit N] [-role viewer|editor]")
+			return 2
+		}
+		if *role != "" && *role != "viewer" && *role != "editor" {
+			fmt.Fprintln(os.Stderr, "argus apikey create: -role must be viewer or editor (never admin -- an API key can't be root)")
 			return 2
 		}
 		c, email, pw := apikeyAdminClient(*srv)
@@ -202,7 +215,7 @@ func runApikey(args []string, log *slog.Logger) int {
 			log.Error("apikey create", "err", err)
 			return 1
 		}
-		view, key, err := c.create(ctx, fs.Arg(0), *label, *rateLimit)
+		view, key, err := c.create(ctx, fs.Arg(0), *label, *rateLimit, *role)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "argus apikey create:", err)
 			return 1

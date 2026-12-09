@@ -80,17 +80,17 @@ func TestApikeyListEmpty(t *testing.T) {
 func TestApikeyCreate(t *testing.T) {
 	f := &fakeKeyServer{}
 	c, _ := f.client(t, "")
-	view, key, err := c.create(context.Background(), "uup-k8s-agent", "cluster=uup-k8s", 50)
+	view, key, err := c.create(context.Background(), "uup-k8s-agent", "cluster=uup-k8s", 50, "editor")
 	require.NoError(t, err)
 	require.Equal(t, "uup-k8s-agent", view.Name)
 	require.Equal(t, "argus_plaintext_xyz", key)
-	require.Equal(t, []map[string]any{{"name": "uup-k8s-agent", "label": "cluster=uup-k8s", "rate_limit": float64(50)}}, f.created)
+	require.Equal(t, []map[string]any{{"name": "uup-k8s-agent", "label": "cluster=uup-k8s", "rate_limit": float64(50), "role": "editor"}}, f.created)
 }
 
 func TestApikeyCreateOmitsUnsetOptionalFields(t *testing.T) {
 	f := &fakeKeyServer{}
 	c, _ := f.client(t, "")
-	_, _, err := c.create(context.Background(), "plain", "", 0)
+	_, _, err := c.create(context.Background(), "plain", "", 0, "")
 	require.NoError(t, err)
 	require.Equal(t, []map[string]any{{"name": "plain"}}, f.created)
 }
