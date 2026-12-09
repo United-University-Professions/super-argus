@@ -50,6 +50,10 @@ func (u *User) BeforeCreate(*gorm.DB) error {
 }
 
 // APIKey authenticates ingest clients. Only the hash is stored.
+// Role is "" (ingest-only, the default for every key created before this
+// field existed), "viewer", or "editor" -- never "admin": an API key can
+// never be elevated to admin, so it can never reach a route gated on it
+// (restarts, other API keys, the actions log).
 type APIKey struct {
 	ID            string `gorm:"primaryKey"`
 	Name          string
@@ -58,6 +62,7 @@ type APIKey struct {
 	Label         string
 	AllowedLabels string
 	RateLimit     int
+	Role          string
 	LastUsedAt    *time.Time
 	RevokedAt     *time.Time
 	CreatedAt     time.Time

@@ -137,13 +137,14 @@ type apiKeyView struct {
 	KeyPrefix  string     `json:"key_prefix"`
 	Label      string     `json:"label"`
 	RateLimit  int        `json:"rate_limit"`
+	Role       string     `json:"role"`
 	LastUsedAt *time.Time `json:"last_used_at"`
 	RevokedAt  *time.Time `json:"revoked_at"`
 	CreatedAt  time.Time  `json:"created_at"`
 }
 
 func viewKey(k models.APIKey) apiKeyView {
-	return apiKeyView{k.ID, k.Name, k.KeyPrefix, k.Label, k.RateLimit, k.LastUsedAt, k.RevokedAt, k.CreatedAt}
+	return apiKeyView{k.ID, k.Name, k.KeyPrefix, k.Label, k.RateLimit, k.Role, k.LastUsedAt, k.RevokedAt, k.CreatedAt}
 }
 
 func (s *Server) listAPIKeys(w http.ResponseWriter, _ *http.Request) {
@@ -165,12 +166,19 @@ func (s *Server) createAPIKey(w http.ResponseWriter, r *http.Request) {
 		Label         string         `json:"label"`
 		RateLimit     int            `json:"rate_limit"`
 		AllowedLabels map[string]any `json:"allowed_labels"`
+		Role          string         `json:"role"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
 	if strings.TrimSpace(in.Name) == "" {
 		writeError(w, http.StatusBadRequest, "bad_request", "name is required")
+		return
+	}
+	// "" (the default) is ingest-only; "admin" is refused outright so an API
+	// key can never be elevated to root.
+	if in.Role != "" && in.Role != models.RoleViewer && in.Role != models.RoleEditor {
+		writeError(w, http.StatusBadRequest, "bad_request", "role must be empty, viewer, or editor")
 		return
 	}
 	key, prefix, hash, err := auth.GenerateAPIKey()
@@ -183,7 +191,8 @@ func (s *Server) createAPIKey(w http.ResponseWriter, r *http.Request) {
 		b, _ := json.Marshal(in.AllowedLabels)
 		allowed = string(b)
 	}
-	k := models.APIKey{Name: in.Name, KeyHash: hash, KeyPrefix: prefix, Label: in.Label, AllowedLabels: allowed, RateLimit: in.RateLimit}
+	k := models.APIKey{Name: in.Name, KeyHash: hash, KeyPrefix: prefix, Label: in.Label, AllowedLabels: allowed,
+		RateLimit: in.RateLimit, Role: in.Role}
 	if err := s.DB.Create(&k).Error; err != nil {
 		writeError(w, http.StatusInternalServerError, "internal", "could not store key")
 		return

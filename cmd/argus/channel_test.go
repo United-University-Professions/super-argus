@@ -193,6 +193,27 @@ func TestChannelFlagsApplySecretClear(t *testing.T) {
 	require.Equal(t, "", *in.Secret)
 }
 
+func TestChannelClientUsesAPIKeyInsteadOfLogin(t *testing.T) {
+	var gotKey string
+	loginCalled := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/auth/login" {
+			loginCalled = true
+			http.Error(w, "should not be called", http.StatusInternalServerError)
+			return
+		}
+		gotKey = r.Header.Get("X-Argus-Key")
+		_ = json.NewEncoder(w).Encode([]channelView{})
+	}))
+	t.Cleanup(srv.Close)
+	c := &channelClient{base: srv.URL, http: srv.Client(), apiKey: "argus_test_key"}
+	require.NoError(t, c.login(context.Background(), "ignored@x.io", "ignored"))
+	require.False(t, loginCalled)
+	_, err := c.list(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, "argus_test_key", gotKey)
+}
+
 func TestSplitCSV(t *testing.T) {
 	require.Nil(t, splitCSV(""))
 	require.Nil(t, splitCSV("  "))
