@@ -417,7 +417,7 @@ func runChannel(args []string, log *slog.Logger) int {
 			fmt.Fprintln(os.Stderr, "argus channel update:", err)
 			return 1
 		}
-		in := channelInput{Name: orDefault(*name, cur.Name), Type: *cf.typ}
+		in := channelInput{Name: orDefault(*name, cur.Name), Type: orDefault(*cf.typ, cur.Type)}
 		cf.applyVisited(&in)
 		if err := cf.applySecret(&in, os.Stdin); err != nil {
 			fmt.Fprintln(os.Stderr, "argus channel update:", err)
