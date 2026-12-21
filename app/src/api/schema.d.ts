@@ -706,6 +706,11 @@ export interface components {
             key_prefix: string;
             label: string;
             rate_limit: number;
+            /**
+             * @description Empty means ingest-only; viewer/editor can also call the management API (X-Argus-Key). Never admin.
+             * @enum {string}
+             */
+            role: "" | "viewer" | "editor";
             /** Format: date-time */
             last_used_at?: string | null;
             /** Format: date-time */
@@ -720,6 +725,11 @@ export interface components {
             allowed_labels?: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Omit for an ingest-only key. editor also allows managing notification channels.
+             * @enum {string}
+             */
+            role?: "" | "viewer" | "editor";
         };
         CreatedApiKey: components["schemas"]["ApiKey"] & {
             /** @description Plaintext key, shown once */
