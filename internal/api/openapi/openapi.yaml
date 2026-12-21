@@ -51,6 +51,21 @@ paths:
       security: []
       responses:
         '204': { description: Logged out }
+  /auth/config:
+    get:
+      operationId: getAuthConfig
+      summary: Which login flow the web UI should render
+      description: |
+        "env" means the local email/password form (`/auth/login`); "uup-auth"
+        means redirect the browser to `sso_base_url`'s hosted sign-in for
+        `sso_system` instead -- `/auth/login` 404s under that provider.
+      security: []
+      responses:
+        '200':
+          description: Auth config
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthConfig' }
   /me:
     get:
       operationId: getMe
@@ -796,6 +811,13 @@ components:
         id: { type: string }
         email: { type: string }
         role: { type: string, enum: [viewer, editor, admin] }
+    AuthConfig:
+      type: object
+      required: [provider]
+      properties:
+        provider: { type: string, enum: [env, uup-auth] }
+        sso_base_url: { type: string, description: Set only when provider is uup-auth. }
+        sso_system: { type: string, description: Set only when provider is uup-auth. }
     ApiKey:
       type: object
       required: [id, name, key_prefix, label, rate_limit, role, created_at]

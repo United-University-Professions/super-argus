@@ -27,6 +27,12 @@ type Server struct {
 	// config (auth.EnvProvider by default, auth.SSOProvider when an external
 	// auth service is configured).
 	AuthProvider auth.Provider
+	// AuthMode and AuthSSOBaseURL describe AuthProvider for GET /auth/config,
+	// so the web UI's login page knows whether to show the local email/password
+	// form or redirect to uup-auth's hosted sign-in. Purely informational --
+	// AuthProvider itself is still what Authenticate/Login/Refresh consult.
+	AuthMode       string
+	AuthSSOBaseURL string
 	// Ingest serves POST /api/v1/ingest/push (API-key auth). Nil disables the route.
 	Ingest *ingest.Handler
 	// Query serves the query routes. Nil disables them.
@@ -77,6 +83,7 @@ func NewRouter(s *Server) http.Handler {
 		r.Post("/auth/login", s.login)
 		r.Post("/auth/refresh", s.refresh)
 		r.Post("/auth/logout", s.logout)
+		r.Get("/auth/config", s.authConfig)
 		r.Get("/openapi.yaml", serveOpenAPI)
 		if s.Ingest != nil {
 			r.Post("/ingest/push", s.Ingest.Push)

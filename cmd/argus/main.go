@@ -182,19 +182,21 @@ func main() {
 
 	draining := make(chan struct{})
 	handler := api.NewRouter(&api.Server{
-		Draining:     draining,
-		DB:           g,
-		AuthProvider: authProvider,
-		Ingest:       newIngest(g, eng, ix, limits, policy, mset),
-		Query:        qsvc,
-		Sealer:       sealer,
-		Notifier:     notifier,
-		Metrics:      mset,
-		MetricsToken: cfg.MetricsToken,
-		Web:          webui.Handler(),
-		Tail:         hub,
-		Index:        ix,
-		CORSOrigins:  api.ParseOrigins(cfg.CORSOrigins),
+		Draining:       draining,
+		DB:             g,
+		AuthProvider:   authProvider,
+		AuthMode:       cfg.AuthProvider,
+		AuthSSOBaseURL: cfg.AuthSSOBaseURL,
+		Ingest:         newIngest(g, eng, ix, limits, policy, mset),
+		Query:          qsvc,
+		Sealer:         sealer,
+		Notifier:       notifier,
+		Metrics:        mset,
+		MetricsToken:   cfg.MetricsToken,
+		Web:            webui.Handler(),
+		Tail:           hub,
+		Index:          ix,
+		CORSOrigins:    api.ParseOrigins(cfg.CORSOrigins),
 	})
 	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	go func() {

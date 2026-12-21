@@ -36,7 +36,7 @@ export function configureClient(b: SessionBridge) {
 }
 
 const PLACEHOLDER = 'http://argus.invalid';
-const AUTH_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout'];
+const AUTH_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout', '/auth/config'];
 
 export function apiUrl(path: string, origin = bridge?.getOrigin() ?? ''): string {
   return `${origin.replace(/\/+$/, '')}/api/v1${path}`;
