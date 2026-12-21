@@ -63,3 +63,32 @@ func TestChunkStoreRejectsUnknownValue(t *testing.T) {
 		t.Fatal("expected error for unknown ARGUS_CHUNK_STORE")
 	}
 }
+
+func TestAuthProviderDefaultsToEnv(t *testing.T) {
+	t.Setenv("ARGUS_JWT_SECRET", "s")
+	c, err := Load()
+	if err != nil || c.AuthProvider != "env" {
+		t.Fatalf("expected env by default: %+v %v", c, err)
+	}
+}
+
+func TestAuthProviderUUPAuthRequiresURL(t *testing.T) {
+	t.Setenv("ARGUS_JWT_SECRET", "s")
+	t.Setenv("ARGUS_AUTH_PROVIDER", "uup-auth")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error without AUTHENTICATION_URI")
+	}
+	t.Setenv("AUTHENTICATION_URI", "https://auth.internal")
+	c, err := Load()
+	if err != nil || c.AuthSSOBaseURL != "https://auth.internal" {
+		t.Fatalf("uup-auth config with URL should load: %+v %v", c, err)
+	}
+}
+
+func TestAuthProviderRejectsUnknownValue(t *testing.T) {
+	t.Setenv("ARGUS_JWT_SECRET", "s")
+	t.Setenv("ARGUS_AUTH_PROVIDER", "okta")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error for unknown ARGUS_AUTH_PROVIDER")
+	}
+}

@@ -78,9 +78,18 @@ func main() {
 		log.Error("migrate", "err", err)
 		os.Exit(1)
 	}
-	if err := auth.SeedAdmin(g, cfg.AdminEmail, cfg.AdminPassword, log); err != nil {
-		log.Error("seed admin", "err", err)
+	authProvider, err := buildAuthProvider(cfg, g)
+	if err != nil {
+		log.Error("auth provider", "err", err)
 		os.Exit(1)
+	}
+	if cfg.AuthProvider == "env" {
+		// Seeding a local admin only makes sense for the built-in provider;
+		// an external auth service (e.g. uup-auth) owns its own users.
+		if err := auth.SeedAdmin(g, cfg.AdminEmail, cfg.AdminPassword, log); err != nil {
+			log.Error("seed admin", "err", err)
+			os.Exit(1)
+		}
 	}
 
 	w, err := wal.Open(filepath.Join(cfg.DataDir, "wal"), time.Duration(cfg.WALSyncMS)*time.Millisecond)
@@ -173,8 +182,9 @@ func main() {
 
 	draining := make(chan struct{})
 	handler := api.NewRouter(&api.Server{
-		Draining: draining,
-		DB:       g, Tokens: auth.NewTokenManager(cfg.JWTSecret),
+		Draining:     draining,
+		DB:           g,
+		AuthProvider: authProvider,
 		Ingest:       newIngest(g, eng, ix, limits, policy, mset),
 		Query:        qsvc,
 		Sealer:       sealer,
@@ -217,6 +227,19 @@ func main() {
 	if err := eng.Close(); err != nil { // flush head chunks, close WAL
 		log.Error("shutdown flush", "err", err)
 		os.Exit(1)
+	}
+}
+
+// buildAuthProvider selects the human-session auth implementation per
+// ARGUS_AUTH_PROVIDER: "env" (default) is the built-in local users table;
+// "uup-auth" delegates to the external auth service config.Load already
+// validated AUTHENTICATION_URI is set for.
+func buildAuthProvider(cfg *config.Config, g *gorm.DB) (auth.Provider, error) {
+	switch cfg.AuthProvider {
+	case "uup-auth":
+		return auth.NewSSOProvider(cfg.AuthSSOBaseURL), nil
+	default:
+		return auth.NewEnvProvider(g, auth.NewTokenManager(cfg.JWTSecret)), nil
 	}
 }
 

@@ -10,7 +10,6 @@ import (
 	"github.com/cragone/Super-Argus/internal/auth"
 	"github.com/cragone/Super-Argus/internal/models"
 	"github.com/go-chi/chi/v5"
-	"gorm.io/gorm"
 )
 
 type tokenResponse struct {
@@ -34,14 +33,9 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) tokenPair(w http.ResponseWriter, r *http.Request, u *models.User) {
-	acc, ref, err := s.Tokens.IssuePair(u.ID, u.Role)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", "could not issue token")
-		return
-	}
-	s.setRefreshCookie(w, r, ref, int(s.Tokens.RefreshTTL.Seconds()))
-	writeJSON(w, http.StatusOK, tokenResponse{acc, ref, int(s.Tokens.AccessTTL.Seconds())})
+func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	s.setRefreshCookie(w, r, sess.RefreshToken, int(sess.RefreshTTL.Seconds()))
+	writeJSON(w, http.StatusOK, tokenResponse{sess.AccessToken, sess.RefreshToken, int(sess.AccessTTL.Seconds())})
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -52,9 +46,6 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	}
 	return true
 }
-
-// dummyHash equalizes timing for unknown emails.
-var dummyHash, _ = auth.HashPassword("argus-dummy-password")
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -71,28 +62,22 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "too_many_attempts", "too many failed sign-in attempts; try again later")
 		return
 	}
-	badCreds := func() {
+	sess, err := s.AuthProvider.Login(r.Context(), email, in.Password)
+	switch {
+	case errors.Is(err, auth.ErrUnsupported):
+		writeError(w, http.StatusNotFound, "not_found", "password sign-in is disabled for this deployment")
+		return
+	case errors.Is(err, auth.ErrInvalidCredentials):
 		s.guard.fail(emailKey, emailFailLimit)
 		s.guard.fail(ipKey, ipFailLimit)
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "invalid username or password")
-	}
-	var u models.User
-	err := s.DB.Where("email = ?", email).First(&u).Error
-	if err != nil {
-		auth.VerifyPassword(in.Password, dummyHash)
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			writeError(w, http.StatusInternalServerError, "internal", "lookup failed")
-			return
-		}
-		badCreds()
 		return
-	}
-	if !auth.VerifyPassword(in.Password, u.PasswordHash) {
-		badCreds()
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, "internal", "lookup failed")
 		return
 	}
 	s.guard.succeed(emailKey) // the IP counter is left to decay so a valid login cannot reset it
-	s.tokenPair(w, r, &u)
+	s.writeSession(w, r, sess)
 }
 
 func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
@@ -108,27 +93,21 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 			in.RefreshToken = ck.Value
 		}
 	}
-	c, err := s.Tokens.Parse(in.RefreshToken, auth.TypeRefresh)
+	sess, err := s.AuthProvider.Refresh(r.Context(), in.RefreshToken)
+	if errors.Is(err, auth.ErrUnsupported) {
+		writeError(w, http.StatusNotFound, "not_found", "token refresh is disabled for this deployment")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "invalid or expired refresh token")
 		return
 	}
-	var u models.User
-	if err := s.DB.First(&u, "id = ?", c.Subject).Error; err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "user no longer exists")
-		return
-	}
-	s.tokenPair(w, r, &u)
+	s.writeSession(w, r, sess)
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	p, _ := PrincipalFrom(r.Context())
-	var u models.User
-	if err := s.DB.First(&u, "id = ?", p.UserID).Error; err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "user no longer exists")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"id": u.ID, "email": u.Email, "role": u.Role})
+	writeJSON(w, http.StatusOK, map[string]string{"id": p.UserID, "email": p.Email, "role": p.Role})
 }
 
 type apiKeyView struct {

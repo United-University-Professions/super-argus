@@ -21,8 +21,12 @@ import (
 
 // Server holds handler dependencies.
 type Server struct {
-	DB     *gorm.DB
-	Tokens *auth.TokenManager
+	DB *gorm.DB
+	// AuthProvider authenticates human sessions (login/refresh/bearer-token
+	// checks). Never nil in a running server -- cmd/argus builds one from
+	// config (auth.EnvProvider by default, auth.SSOProvider when an external
+	// auth service is configured).
+	AuthProvider auth.Provider
 	// Ingest serves POST /api/v1/ingest/push (API-key auth). Nil disables the route.
 	Ingest *ingest.Handler
 	// Query serves the query routes. Nil disables them.

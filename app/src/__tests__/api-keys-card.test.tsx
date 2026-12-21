@@ -14,8 +14,8 @@ const withClient = (ui: ReactElement) => (
 );
 
 const keys: ApiKey[] = [
-  { id: 'k1', name: 'uup-k8s-agent', key_prefix: 'argus_ab', label: 'cluster=uup-k8s', rate_limit: 0, created_at: '2026-01-01T00:00:00Z', last_used_at: null, revoked_at: null },
-  { id: 'k2', name: 'old-agent', key_prefix: 'argus_cd', label: '', rate_limit: 100, created_at: '2025-01-01T00:00:00Z', last_used_at: null, revoked_at: '2026-02-01T00:00:00Z' },
+  { id: 'k1', name: 'uup-k8s-agent', key_prefix: 'argus_ab', label: 'cluster=uup-k8s', rate_limit: 0, role: '', created_at: '2026-01-01T00:00:00Z', last_used_at: null, revoked_at: null },
+  { id: 'k2', name: 'old-agent', key_prefix: 'argus_cd', label: '', rate_limit: 100, role: 'editor', created_at: '2025-01-01T00:00:00Z', last_used_at: null, revoked_at: '2026-02-01T00:00:00Z' },
 ];
 
 beforeEach(() => {

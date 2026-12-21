@@ -11,13 +11,18 @@ import (
 
 // Config holds runtime settings.
 type Config struct {
-	DataDir          string
-	HTTPAddr         string
-	DBDSN            string
-	RetentionDays    int
-	JWTSecret        string
-	AdminEmail       string
-	AdminPassword    string
+	DataDir       string
+	HTTPAddr      string
+	DBDSN         string
+	RetentionDays int
+	JWTSecret     string
+	AdminEmail    string
+	AdminPassword string
+	// AuthProvider selects how human/admin sessions are authenticated:
+	// "env" (default) is the built-in local users table + password login;
+	// "uup-auth" delegates to the external auth service at AuthSSOBaseURL.
+	AuthProvider     string
+	AuthSSOBaseURL   string // ARGUS_AUTH_PROVIDER=uup-auth: AUTHENTICATION_URI, the auth service's root URL
 	WALSyncMS        int
 	QueryTimeout     time.Duration
 	MaxStreams       int
@@ -68,16 +73,18 @@ func LoadTool() (*Config, error) { return load(false) }
 
 func load(needSecret bool) (*Config, error) {
 	c := &Config{
-		DataDir:       env("ARGUS_DATA_DIR", "./data"),
-		HTTPAddr:      env("ARGUS_HTTP_ADDR", ":8080"),
-		RetentionDays: envInt("ARGUS_RETENTION_DAYS", 14),
-		JWTSecret:     os.Getenv("ARGUS_JWT_SECRET"),
-		AdminEmail:    os.Getenv("ARGUS_ADMIN_EMAIL"),
-		AdminPassword: os.Getenv("ARGUS_ADMIN_PASSWORD"),
-		WALSyncMS:     envInt("ARGUS_WAL_SYNC_MS", 200),
-		MaxStreams:    envInt("ARGUS_MAX_STREAMS_PER_KEY", 10000),
-		RateLines:     envInt("ARGUS_RATE_LINES_PER_SEC", 10000),
-		RateBytes:     envInt("ARGUS_RATE_BYTES_PER_SEC", 10<<20),
+		DataDir:        env("ARGUS_DATA_DIR", "./data"),
+		HTTPAddr:       env("ARGUS_HTTP_ADDR", ":8080"),
+		RetentionDays:  envInt("ARGUS_RETENTION_DAYS", 14),
+		JWTSecret:      os.Getenv("ARGUS_JWT_SECRET"),
+		AdminEmail:     os.Getenv("ARGUS_ADMIN_EMAIL"),
+		AdminPassword:  os.Getenv("ARGUS_ADMIN_PASSWORD"),
+		AuthProvider:   env("ARGUS_AUTH_PROVIDER", "env"),
+		AuthSSOBaseURL: os.Getenv("AUTHENTICATION_URI"),
+		WALSyncMS:      envInt("ARGUS_WAL_SYNC_MS", 200),
+		MaxStreams:     envInt("ARGUS_MAX_STREAMS_PER_KEY", 10000),
+		RateLines:      envInt("ARGUS_RATE_LINES_PER_SEC", 10000),
+		RateBytes:      envInt("ARGUS_RATE_BYTES_PER_SEC", 10<<20),
 	}
 	d, err := time.ParseDuration(env("ARGUS_QUERY_TIMEOUT", "30s"))
 	if err != nil {
@@ -120,6 +127,15 @@ func load(needSecret bool) (*Config, error) {
 		}
 	default:
 		return nil, errors.New("ARGUS_CHUNK_STORE must be local or s3")
+	}
+	switch c.AuthProvider {
+	case "env":
+	case "uup-auth":
+		if c.AuthSSOBaseURL == "" {
+			return nil, errors.New("AUTHENTICATION_URI is required when ARGUS_AUTH_PROVIDER=uup-auth")
+		}
+	default:
+		return nil, errors.New("ARGUS_AUTH_PROVIDER must be env or uup-auth")
 	}
 	return c, nil
 }
