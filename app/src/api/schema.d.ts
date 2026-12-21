@@ -61,6 +61,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which login flow the web UI should render
+         * @description "env" means the local email/password form (`/auth/login`); "uup-auth"
+         *     means redirect the browser to `sso_base_url`'s hosted sign-in for
+         *     `sso_system` instead -- `/auth/login` 404s under that provider.
+         */
+        get: operations["getAuthConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -700,6 +722,14 @@ export interface components {
             /** @enum {string} */
             role: "viewer" | "editor" | "admin";
         };
+        AuthConfig: {
+            /** @enum {string} */
+            provider: "env" | "uup-auth";
+            /** @description Set only when provider is uup-auth. */
+            sso_base_url?: string;
+            /** @description Set only when provider is uup-auth. */
+            sso_system?: string;
+        };
         ApiKey: {
             id: string;
             name: string;
@@ -1134,6 +1164,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getAuthConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Auth config */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthConfig"];
+                };
             };
         };
     };

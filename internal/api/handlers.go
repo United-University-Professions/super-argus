@@ -33,6 +33,27 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type authConfigResponse struct {
+	Provider   string `json:"provider"`
+	SSOBaseURL string `json:"sso_base_url,omitempty"`
+	SSOSystem  string `json:"sso_system,omitempty"`
+}
+
+// authConfig tells the web UI which login flow to render: the local
+// email/password form (provider "env"), or a redirect to uup-auth's hosted
+// sign-in (provider "uup-auth", using sso_base_url/sso_system).
+func (s *Server) authConfig(w http.ResponseWriter, r *http.Request) {
+	resp := authConfigResponse{Provider: s.AuthMode}
+	if resp.Provider == "" {
+		resp.Provider = "env"
+	}
+	if resp.Provider == "uup-auth" {
+		resp.SSOBaseURL = s.AuthSSOBaseURL
+		resp.SSOSystem = "argus"
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, sess auth.Session) {
 	s.setRefreshCookie(w, r, sess.RefreshToken, int(sess.RefreshTTL.Seconds()))
 	writeJSON(w, http.StatusOK, tokenResponse{sess.AccessToken, sess.RefreshToken, int(sess.AccessTTL.Seconds())})
