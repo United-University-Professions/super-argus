@@ -42,9 +42,19 @@ in {
 			type = lib.types.str;
 			default = "/etc/super-argus/server-env";
 			description = ''
-				Secrets, not in git: ARGUS_JWT_SECRET (required), ARGUS_ADMIN_EMAIL
-				and ARGUS_ADMIN_PASSWORD (seed the first admin user; harmless to
-				leave set afterwards, SeedAdmin only acts when no users exist yet).
+				Secrets, not in git: ARGUS_JWT_SECRET (required -- also used to
+				encrypt notification channel secrets, so this is needed
+				regardless of ARGUS_AUTH_PROVIDER below), ARGUS_ADMIN_EMAIL and
+				ARGUS_ADMIN_PASSWORD (seed the first admin user; harmless to
+				leave set afterwards, SeedAdmin only acts when no users exist
+				yet; irrelevant once ARGUS_AUTH_PROVIDER=uup-auth).
+
+				ARGUS_AUTH_PROVIDER selects how human sessions are
+				authenticated: unset or "env" is the built-in local
+				users table + password login above; "uup-auth" delegates to an
+				external auth service instead, named by AUTHENTICATION_URI
+				(the service's root URL) -- also set here, not as a nix
+				option, since it names another service's address.
 				  sudo install -Dm 600 /dev/stdin /etc/super-argus/server-env
 			'';
 		};

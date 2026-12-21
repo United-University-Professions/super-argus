@@ -16,8 +16,11 @@ type ctxKey struct{}
 // Principal is the authenticated caller.
 type Principal struct {
 	UserID string
+	Email  string
 	Role   string
 	// Expires is when the access token stops being valid (long-lived streams end then).
+	// Zero means the provider has no expiry of its own to report (an
+	// SSO-backed provider revalidates on every call instead).
 	Expires time.Time
 	// ViaAPIKey is true when Role came from an API key (X-Argus-Key) rather
 	// than a human session's bearer token. RequireAdminOrAPIKeyEditor uses
@@ -54,12 +57,12 @@ func (s *Server) Authenticate(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "missing bearer token")
 			return
 		}
-		c, err := s.Tokens.Parse(tok, auth.TypeAccess)
-		if err != nil || models.RoleRank(c.Role) == 0 {
+		id, expires, err := s.AuthProvider.Authenticate(r.Context(), tok)
+		if err != nil || models.RoleRank(id.Role) == 0 {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
 			return
 		}
-		ctx := context.WithValue(r.Context(), ctxKey{}, Principal{UserID: c.Subject, Role: c.Role, Expires: c.ExpiresAt.Time})
+		ctx := context.WithValue(r.Context(), ctxKey{}, Principal{UserID: id.UserID, Email: id.Email, Role: id.Role, Expires: expires})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

@@ -20,6 +20,7 @@ import (
 type env struct {
 	t   *testing.T
 	srv *Server
+	tm  *auth.TokenManager
 	h   http.Handler
 	now time.Time
 }
@@ -34,9 +35,9 @@ func newEnv(t *testing.T) *env {
 	require.NoError(t, auth.SeedAdmin(g, "admin@x.io", "adminpw", slog.New(slog.NewTextHandler(io.Discard, nil))))
 
 	e := &env{t: t, now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
-	tm := auth.NewTokenManager("test-secret")
-	tm.Now = func() time.Time { return e.now }
-	e.srv = &Server{DB: g, Tokens: tm}
+	e.tm = auth.NewTokenManager("test-secret")
+	e.tm.Now = func() time.Time { return e.now }
+	e.srv = &Server{DB: g, AuthProvider: auth.NewEnvProvider(g, e.tm)}
 	e.h = NewRouter(e.srv)
 	return e
 }

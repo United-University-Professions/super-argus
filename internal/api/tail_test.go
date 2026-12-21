@@ -191,7 +191,7 @@ func TestTailHeartbeat(t *testing.T) {
 
 func TestTailEndsWhenTokenExpires(t *testing.T) {
 	r := newTailRig(t, tail.DefaultConfig())
-	r.e.srv.Tokens.AccessTTL = 1500 * time.Millisecond // generous: login and connect must finish inside it, even under load
+	r.e.tm.AccessTTL = 1500 * time.Millisecond // generous: login and connect must finish inside it, even under load
 	short := r.e.userToken("editor")
 	_, ch, _ := r.open(`{service="api"}`, short)
 	require.Equal(t, "ready", next(t, ch, 5*time.Second).name)
